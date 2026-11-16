@@ -1,0 +1,16 @@
+# Prueba de humo en CPU con ViT-S/14: revisa que datos, vocabulario, VLAD y
+# Recall funcionen de punta a punta en pocos minutos, sin GPU.
+name: prueba_cpu
+datasets: [gardens]
+model: dinov2_vits14
+layers: [9]
+facets: [value]
+num_clusters: [8]
+aggregations: [vlad, cls]
+eval_resize: {gardens: 224x224}
+vocab: {mode: map, resize: 224x224}
+kmeans: {n_init: 1}
+device: cpu
+fp16: false
+batch_size: 8
+results_csv: results/prueba_cpu.csv

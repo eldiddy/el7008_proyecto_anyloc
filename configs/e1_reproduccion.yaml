@@ -1,0 +1,20 @@
+# E1. Reproducción de AnyLoc-VLAD-DINOv2 (Tabla III del paper) con el
+# protocolo oficial: Baidu a 480x640, Gardens a resolución nativa y
+# vocabulario armado con imágenes a 320x320 (decisión D4).
+# GeM y CLS salen en la misma pasada y son las filas de E7.
+name: e1_reproduccion
+datasets: [gardens, baidu]
+model: dinov2_vitg14
+layers: [31]
+facets: [value]
+num_clusters: [32]
+aggregations: [vlad, gem, cls]
+eval_resize: {gardens: native, baidu: 480x640}
+vocab:
+  mode: domain                       # D5-B: un vocabulario interior con las tres bases
+  datasets: [baidu, gardens, 17places]
+  resize: 320x320
+  fallback: map                      # sin 17 Places se usa el de cada mapa y queda anotado en el CSV
+kmeans: {n_init: 3, max_iter: 100, tol: 1.0e-4, seed: 0}
+vlad: {intra_norm: true, power_norm: null}
+batch_size: 4

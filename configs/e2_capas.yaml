@@ -1,0 +1,15 @@
+# E2. Barrido de capas de ViT-g/14 (40 bloques, índices 0 a 39) con la
+# faceta value y K=32. Todas las capas salen de una sola pasada por las
+# imágenes. GeM va de regalo porque no necesita vocabulario.
+# RAM: el vocabulario guarda ~1 a 2 GB por capa en float16 (depende de si
+# hay 17 Places), así que 7 capas usan del orden de 7 a 14 GB.
+name: e2_capas
+datasets: [gardens, baidu]
+model: dinov2_vitg14
+layers: [11, 19, 23, 27, 31, 35, 39]
+facets: [value]
+num_clusters: [32]
+aggregations: [vlad, gem]
+eval_resize: {gardens: native, baidu: 480x640}
+vocab: {mode: domain, datasets: [baidu, gardens, 17places], resize: 320x320, fallback: map}
+batch_size: 4

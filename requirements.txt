@@ -1,0 +1,5 @@
+# Dependencias para correr los experimentos.
+torch>=2.3          # SDPA con kernel de memoria eficiente, fp16 en GPUs Turing
+numpy>=1.26
+pillow>=10.0
+pyyaml>=6.0

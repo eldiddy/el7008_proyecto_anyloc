@@ -1,0 +1,19 @@
+# E5. Resolución de evaluación. Cada variante es una pasada completa; el
+# vocabulario (320x320) es el mismo y sale de la caché.
+#   oficial:     Gardens nativo, Baidu 480x640 (igual que E1)
+#   cuadrado:    todo a 320x320 (deforma las imágenes)
+#   short:320 y short:480: lado menor fijo, sin deformar
+name: e5_resolucion
+datasets: [gardens, baidu]
+model: dinov2_vitg14
+layers: [31]
+facets: [value]
+num_clusters: [32]
+aggregations: [vlad]
+vocab: {mode: domain, datasets: [baidu, gardens, 17places], resize: 320x320, fallback: map}
+batch_size: 4
+sweep:
+  - {eval_resize: {gardens: native, baidu: 480x640}}
+  - {eval_resize: {gardens: 320x320, baidu: 320x320}}
+  - {eval_resize: {gardens: "short:320", baidu: "short:320"}}
+  - {eval_resize: {gardens: "short:480", baidu: "short:480"}}

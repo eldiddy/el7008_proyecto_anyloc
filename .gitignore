@@ -1,0 +1,10 @@
+__pycache__/
+*.pyc
+.pytest_cache/
+third_party/
+data/
+cache/
+logs/
+results/*.csv
+results/*.md
+!results/.gitkeep

@@ -1,0 +1,18 @@
+# E6. Tamaño del modelo. La capa de cada modelo se eligió a una
+# profundidad relativa parecida a la 31 de ViT-g (índice 31 de 0..39, ~79 %):
+# índice 9 de 0..11 en S y B (~82 %) y 18 de 0..23 en L (~78 %). Es una
+# elección propia, no la del paper; si E2 muestra otra profundidad mejor
+# conviene ajustarla.
+name: e6_modelos
+datasets: [gardens, baidu]
+facets: [value]
+num_clusters: [32]
+aggregations: [vlad, cls]
+eval_resize: {gardens: native, baidu: 480x640}
+vocab: {mode: domain, datasets: [baidu, gardens, 17places], resize: 320x320, fallback: map}
+batch_size: 4
+sweep:
+  - {model: dinov2_vits14, layers: [9]}
+  - {model: dinov2_vitb14, layers: [9]}
+  - {model: dinov2_vitl14, layers: [18]}
+  - {model: dinov2_vitg14, layers: [31]}

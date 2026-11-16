@@ -1,0 +1,12 @@
+# E3. Las cuatro facetas de la capa 31 (query, key, value y la salida del
+# bloque, "token") con K=32, en una sola pasada.
+name: e3_facetas
+datasets: [gardens, baidu]
+model: dinov2_vitg14
+layers: [31]
+facets: [query, key, value, token]
+num_clusters: [32]
+aggregations: [vlad]
+eval_resize: {gardens: native, baidu: 480x640}
+vocab: {mode: domain, datasets: [baidu, gardens, 17places], resize: 320x320, fallback: map}
+batch_size: 4

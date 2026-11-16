@@ -1,0 +1,121 @@
+# AnyLoc desde cero
+
+Reimplementación del pipeline AnyLoc-VLAD-DINOv2 (Keetha et al., *AnyLoc: Towards Universal Visual Place Recognition*, RA-L 2024) para el proyecto R3 de EL7008. Todo el código de `vpr/` se escribió para este proyecto. El repositorio oficial de AnyLoc solo aparece dentro de un test, como referencia numérica para comprobar que nuestro VLAD entrega lo mismo.
+
+## Cómo funciona
+
+```
+imagen ─► DINOv2 hasta el bloque L ─► faceta (p. ej. value) de cada parche, P x D
+                                         │
+ bases de los mapas a 320x320 ───────────┼─► k-means esférico ─► K centros (vocabulario)
+                                         │
+                                         └─► VLAD con los K centros ─► descriptor de K·D
+consulta ─► descriptor ─► similitud coseno contra la base ─► N mejores ─► Recall@N
+```
+
+1. DINOv2 entrega una característica por cada parche de 14x14 px. No se usa la salida final de la red sino una "faceta" de un bloque intermedio (la proyección value del bloque 31 en ViT-g/14, según el paper).
+2. Con las imágenes de la base se arma un vocabulario de K centros mediante k-means sobre la esfera (similitud coseno).
+3. VLAD resume los P parches de una imagen en un solo vector: suma, para cada centro, los residuos de los parches que caen en él.
+4. Cada consulta se compara con toda la base por similitud coseno. Recall@N es el porcentaje de consultas con al menos un acierto entre las N primeras.
+
+## Orden de lectura
+
+| Archivo | Qué hace |
+|---|---|
+| `vpr/data.py` | Datasets, ground truth y preprocesamiento (tamaño, recorte a múltiplos de 14, normalización) |
+| `vpr/backbone.py` | DINOv2 recortado hasta el último bloque necesario y extracción de facetas |
+| `vpr/kmeans.py` | k-means esférico con k-means++, reinicios y datos por bloques |
+| `vpr/vlad.py` | VLAD vectorizado para un lote, GeM |
+| `vpr/retrieval.py` | Búsqueda exhaustiva y Recall@N |
+| `vpr/config.py` | Configuración YAML y barridos |
+| `vpr/run.py` | Experimento completo con caché y salida a CSV |
+| `vpr/bench.py`, `vpr/report.py` | Prueba de tiempo y memoria, tablas de resultados |
+
+Los tests siguen el mismo orden (`tests/test_data.py`, `test_backbone.py`, ...).
+
+## Instalación
+
+```bash
+bash scripts/setup_env.sh          # venv en ~/venvs/anyloc, dependencias y DINOv2 en el commit fijado
+source ~/venvs/anyloc/bin/activate
+python -m pytest -q tests          # ~36 tests en CPU, sin descargar pesos
+```
+
+El entorno no toca el Python del sistema. Los pesos de DINOv2 se descargan la primera vez que se usa cada modelo y quedan en `~/.cache/torch/hub` (ViT-g/14 pesa ~1.1 GB).
+
+## Datos
+
+```bash
+bash scripts/descargar_datos.sh    # Gardens y Baidu en data/, y una revisión de conteos
+python -m vpr.data data            # repite la revisión cuando se quiera
+```
+
+| Dataset | Uso | Fuente | Tamaño |
+|---|---|---|---|
+| Gardens Point Walking | evaluación (200 base día derecha, 200 consultas noche derecha) | Zenodo 4590133, `GardensPointWalking.zip`, CC BY 4.0 | 32 MB |
+| Baidu Mall | evaluación (689 base, 2292 consultas, positivos a 10 m) | Dropbox de los autores, enlace del README de AnyLoc | ~4 GB |
+| 17 Places | solo vocabulario (imágenes de referencia) | manual, ver abajo | |
+
+17 Places no tiene enlace directo vigente. La versión publicada por los autores de AnyLoc está en su carpeta pública de SharePoint, en `Datasets-All/17places.tar.gz` ([enlace](https://iiitaphyd-my.sharepoint.com/:f:/g/personal/robotics_iiit_ac_in/EtpBLzBFfqdHljqQMnm6xdoBzW-4KFLXieXDVN4vPg84Lg?e=BP6ZW1)). Se descomprime con `tar -xzf 17places.tar.gz -C data/` para que exista `data/17places/ref/`. En la misma carpeta están `gardens.tar.gz` y `baidu_datasets.tar.gz` por si fallan los enlaces del script.
+
+Si falta 17 Places, los experimentos usan el vocabulario de cada mapa (solo su base) en vez del vocabulario interior común, avisan en el log y lo anotan en la columna `vocabulario` del CSV.
+
+## Experimentos
+
+| Exp. | Config | Qué cambia |
+|---|---|---|
+| E1 | `configs/e1_reproduccion.yaml` | Reproducción con el protocolo oficial (ViT-g/14, bloque 31, value, K=32). Incluye GeM y CLS, que son las filas de E7 |
+| E2 | `configs/e2_capas.yaml` | Bloque de la red (7 bloques entre 11 y 39) |
+| E3 | `configs/e3_facetas.yaml` | Faceta: query, key, value, token |
+| E4 | `configs/e4_vocabulario.yaml` | K = 8, 16, 32, 64, 128 |
+| E5 | `configs/e5_resolucion.yaml` | Resolución de evaluación (oficial, 320x320, lado menor 320 y 480) |
+| E6 | `configs/e6_modelos.yaml` | ViT-S, B, L y g |
+| E8 | `configs/e8_power_norm.yaml` | Normalización por potencia antes de la intra-normalización |
+| E9 | `configs/e9_vocab_dominio_vs_mapa.yaml` | Vocabulario por dominio contra vocabulario por mapa (requiere 17 Places) |
+| | `configs/prueba_cpu.yaml` | Prueba de humo en CPU con ViT-S, solo Gardens |
+
+Para correr:
+
+```bash
+python -m vpr.bench configs/e1_reproduccion.yaml        # 1-2 min: tiempo y memoria reales en la GPU
+bash scripts/lanzar.sh configs/e1_reproduccion.yaml     # en tmux, log en logs/
+bash scripts/lanzar.sh configs/e2_capas.yaml configs/e3_facetas.yaml configs/e4_vocabulario.yaml
+python -m vpr.report results/resultados.csv > results/tablas.md
+```
+
+`lanzar.sh` corre las configuraciones en serie porque ViT-g usa casi toda una GPU de 6 GB. Cualquier valor se cambia sin editar el YAML con `--set`, por ejemplo `--set batch_size=2` o `--set eval_resize.baidu=320x320`.
+
+Los centros y descriptores se guardan en `cache/` con un nombre que depende de toda la configuración que los produjo. Repetir o extender un experimento reutiliza lo que ya existe (E2 a E4 reutilizan el vocabulario y los descriptores de E1 en la fila que coincide). Borrar `cache/` obliga a recalcular todo.
+
+## De dónde sale cada número
+
+Cada fila de `results/resultados.csv` trae el experimento, el dataset y todos los parámetros que la definen, más el commit del código, el tiempo por imagen y la memoria máxima de GPU. Para regenerar una fila basta correr su configuración con `python -m vpr.run <config>` (o `lanzar.sh`). `vpr/report.py` arma las tablas y, para E1, la comparación con el paper:
+
+| Método (Tabla III del paper) | Baidu R@1 / R@5 | Gardens R@1 / R@5 |
+|---|---|---|
+| AnyLoc-VLAD-DINOv2 | 75.2 / 87.6 | 95.5 / 99.5 |
+| DINOv2 CLS | 49.2 / 64.6 | 71.5 / 96.0 |
+
+## Diferencias con la implementación original
+
+- **VLAD vectorizado.** El original arma VLAD imagen por imagen con un tensor de residuos de P x K x D y un loop sobre los centros. Aquí se usa que la suma de residuos de un centro es (suma de sus parches) − n·centro, lo que se calcula para un lote completo con una suma por índices. El resultado coincide con el original a 1e-5 (`tests/test_vlad_vs_anyloc.py`).
+- **k-means propio.** El original usa la biblioteca `fast_pytorch_kmeans`. Aquí hay un k-means esférico escrito desde cero, con k-means++, 3 reinicios, semilla fija y lectura por bloques desde la RAM cuando los parches no caben en la GPU. Su inercia queda a no más de 2 % de la de scikit-learn en los tests.
+- **Red recortada.** Solo se ejecutan los bloques hasta el último que se necesita, y todas las capas y facetas pedidas salen de una sola pasada.
+- **Ground truth de Gardens.** En vez de leer `gardens_gt.npy` de la versión de los autores, se calcula como ±2 cuadros sobre las secuencias alineadas.
+- **Caché y CSV.** Cada experimento deja una fila por configuración con todos sus parámetros, y no recalcula lo que ya existe.
+
+El protocolo de evaluación (splits, radio de 10 m en Baidu, tamaños 480x640, nativo y 320x320 del vocabulario, Recall dividido por el total de consultas) se tomó del código del original para que la comparación con su Tabla III sea directa.
+
+## Procedencia
+
+| Parte | Origen | Licencia |
+|---|---|---|
+| `vpr/`, `scripts/`, `configs/`, `tests/` (salvo lo de abajo) | escrito para este proyecto | |
+| DINOv2, código y pesos | Meta, vía `torch.hub` en el commit `7764ea0f` | Apache 2.0 |
+| `tests/test_vlad_vs_anyloc.py` | importa `demo/utilities.py` de AnyLoc (commit `a9fda68c`) solo como referencia numérica | BSD 3-Clause |
+| Protocolo de evaluación | código y paper de AnyLoc | |
+| Gardens Point Walking | Glover y Milford (QUT), Zenodo 4590133 | CC BY 4.0 |
+| Baidu Mall | Sun et al., CVPR 2017 | la de los autores |
+| 17 Places | Sahdev y Tsotsos (York University) | la de los autores |
+
+El uso de asistencia de IA en el desarrollo se describe en `docs/anexo_ia.md`.

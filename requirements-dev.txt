@@ -1,0 +1,8 @@
+# Dependencias de los tests. Las tres últimas solo las usa el test que
+# compara nuestro VLAD con el del repositorio oficial de AnyLoc.
+-r requirements.txt
+pytest>=8
+scikit-learn>=1.4
+einops>=0.7
+fast-pytorch-kmeans>=0.2
+psutil>=5.9

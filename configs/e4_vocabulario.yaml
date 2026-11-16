@@ -1,0 +1,12 @@
+# E4. Tamaño del vocabulario K. Los descriptores miden K x 1536, así que
+# K=128 da vectores de 196 608 valores (~2.3 GB en RAM para Baidu).
+name: e4_vocabulario
+datasets: [gardens, baidu]
+model: dinov2_vitg14
+layers: [31]
+facets: [value]
+num_clusters: [8, 16, 32, 64, 128]
+aggregations: [vlad]
+eval_resize: {gardens: native, baidu: 480x640}
+vocab: {mode: domain, datasets: [baidu, gardens, 17places], resize: 320x320, fallback: map}
+batch_size: 4

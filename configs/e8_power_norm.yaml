@@ -1,0 +1,14 @@
+# E8. Normalización por potencia (raíz con signo, a=0.5) antes de la
+# intra-normalización. power_norm: null es el VLAD del paper.
+name: e8_power_norm
+datasets: [gardens, baidu]
+model: dinov2_vitg14
+layers: [31]
+facets: [value]
+num_clusters: [32]
+aggregations: [vlad]
+eval_resize: {gardens: native, baidu: 480x640}
+vocab: {mode: domain, datasets: [baidu, gardens, 17places], resize: 320x320, fallback: map}
+batch_size: 4
+sweep:
+  vlad.power_norm: [null, 0.5]
