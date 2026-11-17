@@ -26,6 +26,7 @@ import json
 import subprocess
 import sys
 import time
+import zlib
 from dataclasses import asdict
 from datetime import datetime
 from pathlib import Path
@@ -39,11 +40,12 @@ from .kmeans import spherical_kmeans
 from .retrieval import recall_at, topk
 from .vlad import gem, vlad
 
-# Si los parches de un vocabulario pesan menos que esto se suben enteros a la
-# GPU; si no, el k-means los lee por bloques desde la RAM. Con 6 GB de VRAM y
-# ViT-g (unos 1.8 GB hasta la capa 31) hay que contar X, su copia
-# normalizada y un bloque en float32, así que se deja en 0.75 GB.
-KMEANS_GPU_BUDGET_BYTES = 0.75e9
+# Los parches de un vocabulario se suben enteros a la GPU si pesan menos que
+# esta fracción de la memoria libre; si no, el k-means los lee por bloques
+# desde la RAM. La fracción deja espacio para la copia normalizada de X y un
+# bloque en float32. Con la 2060 (6 GB, ~3.5 GB libres con ViT-g cargado) eso
+# da ~0.9 GB; con una T4 (15 GB) cabe el vocabulario por dominio completo.
+KMEANS_GPU_FRACTION = 0.25
 
 
 def log(msg: str):
@@ -60,6 +62,11 @@ def git_commit() -> str:
                                        cwd=Path(__file__).parent).decode().strip()
     except Exception:
         return "sin-git"
+
+
+def gpu_name(device: str) -> str:
+    """Nombre de la GPU para el CSV (los tiempos dependen de ella)."""
+    return torch.cuda.get_device_name(torch.device(device)) if device.startswith("cuda") else ""
 
 
 def resolve_device(cfg: ExperimentConfig) -> str:
@@ -104,8 +111,13 @@ def plan_vocabularies(cfg: ExperimentConfig) -> tuple[dict[str, list[str]], dict
 @torch.no_grad()
 def collect_patches(ext, paths: list[str], resize: Resize, fkeys: list[FacetKey], cfg: ExperimentConfig,
                     device: str) -> dict[FacetKey, torch.Tensor]:
-    """Parches normalizados de todas las imágenes, por faceta: {FacetKey: [N, D] float16 en CPU}."""
-    gen = torch.Generator().manual_seed(cfg.kmeans.seed)
+    """Parches normalizados de todas las imágenes, por faceta: {FacetKey: [N, D] float16 en CPU}.
+
+    Cada faceta tiene su propio generador para la submuestra, así que los
+    parches elegidos no dependen de qué otras facetas se extraen en la misma
+    pasada (ver vocab.facets_per_pass).
+    """
+    gens = {k: torch.Generator().manual_seed(cfg.kmeans.seed + zlib.crc32(str(k).encode())) for k in fkeys}
     acc: dict[FacetKey, list[torch.Tensor]] = {k: [] for k in fkeys}
     n_done = 0
     for x, _ in iter_batches(paths, resize, cfg.batch_size, cfg.num_workers):
@@ -114,7 +126,7 @@ def collect_patches(ext, paths: list[str], resize: Resize, fkeys: list[FacetKey]
             f = l2n(out[k])                                     # [B, P, D]
             m = cfg.vocab.max_patches_per_image
             if m is not None and m < f.shape[1]:
-                sel = torch.randperm(f.shape[1], generator=gen)[:m].to(f.device)
+                sel = torch.randperm(f.shape[1], generator=gens[k])[:m].to(f.device)
                 f = f[:, sel]
             acc[k].append(f.reshape(-1, f.shape[-1]).half().cpu())
         n_done += x.shape[0]
@@ -142,24 +154,39 @@ def build_vocabularies(ext, cfg, device, fkeys, plans) -> dict:
         if not todo:
             log(f"Vocabulario {vname}: todos los centros vienen de la caché")
             continue
-        need = sorted({fk for fk, _, _ in todo}, key=str)
-        log(f"Vocabulario {vname}: extrayendo {len(paths)} imágenes a {cfg.vocab.resize} para {[str(k) for k in need]}")
-        t0 = time.time()
-        feats = collect_patches(ext, paths, resize, need, cfg, device)
-        log(f"  extracción lista en {time.time() - t0:.0f} s")
-        for fk, K, f in todo:
-            X = feats[fk]
-            if device.startswith("cuda") and X.numel() * X.element_size() < KMEANS_GPU_BUDGET_BYTES:
-                X = X.to(device)
+        need = sorted({fk for fk, _, _ in todo}, key=lambda k: (k.layer, k.facet))
+        # Los parches de cada faceta pesan N_imgs x P x D en float16 (~1-2 GB con
+        # ViT-g). Con poca RAM (Colab gratis tiene 12.7 GB) se extraen de a
+        # `facets_per_pass` facetas por pasada: más pasadas por las imágenes,
+        # mismos centros.
+        step = cfg.vocab.facets_per_pass or len(need)
+        for g in range(0, len(need), step):
+            group = need[g:g + step]
+            log(f"Vocabulario {vname}: extrayendo {len(paths)} imágenes a {cfg.vocab.resize} "
+                f"para {[str(k) for k in group]}")
             t0 = time.time()
-            res = spherical_kmeans(X, K, n_init=cfg.kmeans.n_init, max_iter=cfg.kmeans.max_iter,
-                                   tol=cfg.kmeans.tol, seed=cfg.kmeans.seed, device=device, verbose=True)
-            log(f"  k-means {fk} K={K} sobre {X.shape[0]} parches: {time.time() - t0:.0f} s")
-            f.parent.mkdir(parents=True, exist_ok=True)
-            torch.save(res.centers, f)
-            centers[(vname, fk, K)] = res.centers
-        del feats
+            feats = collect_patches(ext, paths, resize, group, cfg, device)
+            log(f"  extracción lista en {time.time() - t0:.0f} s")
+            _fit_group(feats, [t for t in todo if t[0] in group], cfg, device, vname, centers)
+            del feats
     return centers
+
+
+def _fit_group(feats, todo, cfg, device, vname, centers):
+    """Ajusta y guarda los centros de las (faceta, K) cuyos parches están en feats."""
+    for fk, K, f in todo:
+        X = feats[fk]
+        if device.startswith("cuda"):
+            free, _ = torch.cuda.mem_get_info(torch.device(device))
+            if X.numel() * X.element_size() < KMEANS_GPU_FRACTION * free:
+                X = X.to(device)
+        t0 = time.time()
+        res = spherical_kmeans(X, K, n_init=cfg.kmeans.n_init, max_iter=cfg.kmeans.max_iter,
+                               tol=cfg.kmeans.tol, seed=cfg.kmeans.seed, device=device, verbose=True)
+        log(f"  k-means {fk} K={K} sobre {X.shape[0]} parches: {time.time() - t0:.0f} s")
+        f.parent.mkdir(parents=True, exist_ok=True)
+        torch.save(res.centers, f)
+        centers[(vname, fk, K)] = res.centers
 
 
 def center_key(cfg, vname, n_imgs, fk, K) -> str:
@@ -296,7 +323,8 @@ def run(cfg: ExperimentConfig) -> list[dict]:
                    **{f"R@{n}": round(rec[n], 2) for n in cfg.recall_at},
                    "ms_por_imagen": round(stats["ms_por_imagen"], 1),
                    "mem_gpu_gb": round(stats["mem_gpu_gb"], 2),
-                   "dispositivo": device, "fp16": cfg.fp16 and device.startswith("cuda"),
+                   "dispositivo": device, "gpu": gpu_name(device),
+                   "fp16": cfg.fp16 and device.startswith("cuda"),
                    "commit": git_commit()}
             rows.append(row)
             log(f"  {agg:4s} {str(fk or ''):10s} K={K or '-':>3}  " +

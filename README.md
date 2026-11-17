@@ -87,6 +87,10 @@ python -m vpr.report results/resultados.csv > results/tablas.md
 
 Los centros y descriptores se guardan en `cache/` con un nombre que depende de toda la configuración que los produjo. Repetir o extender un experimento reutiliza lo que ya existe (E2 a E4 reutilizan el vocabulario y los descriptores de E1 en la fila que coincide). Borrar `cache/` obliga a recalcular todo.
 
+### En Colab
+
+`notebooks/colab_e1_e4.ipynb` corre E1 a E4 en una T4. Lee el código (`anyloc-desde-cero.tar.gz`) y los zips de datos desde `MyDrive/EL7008_AnyLoc/`, y deja vocabularios, CSV, logs y un `estado.txt` con el avance en `MyDrive/EL7008_AnyLoc/desde_cero/salida/`. Como Colab gratis tiene 12.7 GB de RAM, arma el vocabulario de a 2 facetas por pasada (`--set vocab.facets_per_pass=2`), lo que da los mismos centros que todas juntas (`tests/test_pipeline.py`). Si la sesión se corta, volver a ejecutar todo salta los experimentos terminados.
+
 ## De dónde sale cada número
 
 Cada fila de `results/resultados.csv` trae el experimento, el dataset y todos los parámetros que la definen, más el commit del código, el tiempo por imagen y la memoria máxima de GPU. Para regenerar una fila basta correr su configuración con `python -m vpr.run <config>` (o `lanzar.sh`). `vpr/report.py` arma las tablas y, para E1, la comparación con el paper:

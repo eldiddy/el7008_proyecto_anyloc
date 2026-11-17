@@ -61,6 +61,25 @@ def test_corre_y_usa_cache(tmp_path, synthetic_data, capsys):
     assert [r["R@1"] for r in rows2] == [r["R@1"] for r in rows]
 
 
+def test_vocabulario_por_grupos_da_los_mismos_centros(tmp_path, synthetic_data):
+    """facets_per_pass solo cambia cuántas facetas se juntan en RAM, no los centros."""
+    import torch
+    extra = "aggregations: [vlad]\nvocab: {mode: map, resize: '56x56', max_patches_per_image: 10}"
+    centros = []
+    for nombre, por_pasada in (("juntas", None), ("de_a_una", 1)):
+        d = tmp_path / nombre
+        d.mkdir()
+        cfg = load_configs(_write_cfg(d, synthetic_data, extra))[0]
+        cfg.vocab.facets_per_pass = por_pasada
+        torch.manual_seed(0)   # los pesos aleatorios de ViT-S dependen del estado global
+        run(cfg)
+        files = sorted((d / "cache" / "vocab").glob("*.pt"))
+        centros.append({f.name: torch.load(f) for f in files})
+    assert centros[0].keys() == centros[1].keys() and len(centros[0]) == 2 * 4 * 2
+    for k in centros[0]:
+        assert torch.equal(centros[0][k], centros[1][k])
+
+
 def test_vocabulario_por_dominio_con_17places(tmp_path, synthetic_data):
     from conftest import save_img
     for i in range(5):

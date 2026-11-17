@@ -25,6 +25,7 @@ class VocabConfig:
     datasets: list[str] = field(default_factory=lambda: ["baidu", "gardens", "17places"])
     resize: str = "320x320"              # el original arma el vocabulario a 320x320
     max_patches_per_image: int | None = None   # submuestra por imagen (None = todos los parches)
+    facets_per_pass: int | None = None   # cuántas (capa, faceta) juntar en RAM por pasada (None = todas)
     fallback: str = "map"                # si falta un dataset del dominio: "map" o "error"
 
 
