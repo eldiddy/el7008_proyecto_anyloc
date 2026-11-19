@@ -24,7 +24,7 @@ descomprimir() {   # descomprimir ZIP CARPETA
   if [ -f "$2/.listo" ]; then echo ">> Ya estaba descomprimido $2"; return; fi
   echo ">> Descomprimiendo en $2"
   mkdir -p "$2"
-  "$PY" -m zipfile -e "$1" "$2"
+  "$PY" -m vpr.unzip "$1" "$2"     # tolera zips de más de 4 GiB sin ZIP64 (Baidu)
   touch "$2/.listo"
 }
 

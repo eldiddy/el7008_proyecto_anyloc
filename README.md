@@ -30,6 +30,7 @@ consulta ─► descriptor ─► similitud coseno contra la base ─► N mejor
 | `vpr/config.py` | Configuración YAML y barridos |
 | `vpr/run.py` | Experimento completo con caché y salida a CSV |
 | `vpr/bench.py`, `vpr/report.py` | Prueba de tiempo y memoria, tablas de resultados |
+| `vpr/unzip.py` | Descompresión de zips de más de 4 GiB escritos sin ZIP64 (lo usa `descargar_datos.sh`) |
 
 Los tests siguen el mismo orden (`tests/test_data.py`, `test_backbone.py`, ...).
 
