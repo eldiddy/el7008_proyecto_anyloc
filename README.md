@@ -42,7 +42,7 @@ source ~/venvs/anyloc/bin/activate
 python -m pytest -q tests          # ~36 tests en CPU, sin descargar pesos
 ```
 
-El entorno no toca el Python del sistema. Los pesos de DINOv2 se descargan la primera vez que se usa cada modelo y quedan en `~/.cache/torch/hub` (ViT-g/14 pesa ~1.1 GB).
+El entorno no toca el Python del sistema. Los pesos de DINOv2 se descargan la primera vez que se usa cada modelo y quedan en `~/.cache/torch/hub` (ViT-g/14 tiene ~1100 millones de parámetros y su archivo pesa ~4.2 GiB).
 
 ## Datos
 
