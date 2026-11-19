@@ -10,7 +10,7 @@ intermedia describe mejor un lugar que la salida final de la red.
 Diferencias con el código original (decisión D3 del plan):
 - El original registra un hook y corre la red completa. Aquí el forward se
   recorre bloque a bloque y se detiene en la última capa pedida, así que con
-  la capa 31 de ViT-G (40 bloques) no se calculan los últimos 9.
+  la capa 31 de ViT-G (40 bloques, índices 0 a 39) no se calculan los últimos 8.
 - Se pueden pedir varias capas y facetas en una sola pasada, lo que abarata
   los barridos de capa y faceta.
 - Los bloques que no se usan se eliminan del modelo para no ocupar memoria
