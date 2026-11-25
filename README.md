@@ -41,15 +41,18 @@ Parte 2 (baselines clásicos y re-ranking), en este orden:
 | `vpr/baselines.py` | Experimento E10, mismas columnas de CSV que `run.py` |
 | `vpr/rerank.py` | Calces, RANSAC por semejanza de la Tarea 2, matriz fundamental y reordenamiento del top-10 (E11) |
 | `vpr/viz.py` | Figuras de candidatos antes y después, y líneas de inliers |
+| `vpr/localizer.py` | Mapa de una ruta y localización de una imagen en memoria (lo que usa el nodo de ROS 2) |
+| `ros2/vpr_ros/` | Paquete de ROS 2: grabador de rutas, nodo de localización y `build_map` (ver `ros2/README.md`) |
+| `ros2/anyloc_sim/` | Gazebo con el Panther y la ZED X, para probar todo sin el robot |
 
-Los tests siguen el mismo orden (`tests/test_data.py`, `test_backbone.py`, ...). Los de la parte 2 están en `tests/test_parte2.py`.
+Los tests siguen el mismo orden (`tests/test_data.py`, `test_backbone.py`, ...). Los de la parte 2 están en `tests/test_parte2.py`, `test_localizer.py` y `test_ros_nodes.py` (este último prueba los nodos con un ROS simulado en `tests/ros_stubs.py`).
 
 ## Instalación
 
 ```bash
 bash scripts/setup_env.sh          # venv en ~/venvs/anyloc, dependencias, DINOv2 y XFeat en commits fijados
 source ~/venvs/anyloc/bin/activate
-python -m pytest -q tests          # ~54 tests en CPU, sin descargar pesos
+python -m pytest -q tests          # ~77 tests en CPU, sin descargar pesos
 ```
 
 El entorno no toca el Python del sistema. Los pesos de DINOv2 se descargan la primera vez que se usa cada modelo y quedan en `~/.cache/torch/hub` (ViT-g/14 tiene ~1100 millones de parámetros y su archivo pesa ~4.2 GiB).
@@ -97,12 +100,12 @@ bash scripts/lanzar.sh configs/e2_capas.yaml configs/e3_facetas.yaml configs/e4_
 python -m vpr.report results/resultados.csv > results/tablas.md
 ```
 
-La parte 2 corre en este orden, porque E11 lee los rankings que dejan E10 y E12 en `results/rankings/`:
+La parte 2 corre en este orden, porque E11 lee los rankings que dejan E10 y E12 en `results/rankings/`. `lanzar.sh` elige el módulo por el nombre de la config (`vpr.baselines` para E10, `vpr.rerank` para E11):
 
 ```bash
 bash scripts/lanzar.sh configs/e12_panther.yaml         # GPU
-python -m vpr.baselines configs/e10_baselines.yaml      # CPU, puede ir en paralelo con E12
-python -m vpr.rerank configs/e11_rerank.yaml            # CPU, deja results/rerank.csv y results/figuras_rerank/
+bash scripts/lanzar.sh configs/e10_baselines.yaml       # CPU, puede ir en paralelo con E12
+bash scripts/lanzar.sh configs/e11_rerank.yaml          # cuando terminen los dos; deja results/rerank.csv y results/figuras_rerank/
 ```
 
 `lanzar.sh` corre las configuraciones en serie porque ViT-g usa casi toda una GPU de 6 GB. Cualquier valor se cambia sin editar el YAML con `--set`, por ejemplo `--set batch_size=2` o `--set eval_resize.baidu=320x320`.
@@ -125,6 +128,10 @@ El descriptor global ordena la base por parecido general y la verificación geom
 - **Matriz fundamental.** MAGSAC++ de OpenCV con umbral de 3 px. No supone una escena plana, así que es el modelo que corresponde a dos fotos de un lugar tomadas desde posiciones distintas. Se usa con SIFT y con XFeat (Potje et al., CVPR 2024).
 
 `results/rerank.csv` trae, por dataset, ranking y verificación, el Recall antes y después, la mediana de inliers del primer candidato y el tiempo por consulta en un núcleo.
+
+## ROS 2 y simulación
+
+`ros2/README.md` tiene la guía completa: instalación del workspace en el PC del AMTC y en la Jetson del Panther, la prueba en Gazebo (`ros2/demo_sim.sh campus`) y los pasos con el robot real. El nodo solo lee la imagen de la ZED y publica en sus propios tópicos (`/place_recognition/...`). No publica movimiento ni se suscribe a nada del Panther.
 
 ## De dónde sale cada número
 
@@ -154,6 +161,9 @@ El protocolo de evaluación (splits, radio de 10 m en Baidu, tamaños 480x640, n
 | `tests/test_vlad_vs_anyloc.py` | importa `demo/utilities.py` de AnyLoc (commit `a9fda68c`) solo como referencia numérica | BSD 3-Clause |
 | `ransac_similarity` y `match_ratio` en `vpr/rerank.py` | adaptados de la Tarea 2 de EL7008 (genTransform, computeConsensus, filterMatches) | |
 | XFeat, código y pesos | Potje et al. (verlab), clon local en el commit `e92685f5` | Apache 2.0 |
+| `ros2/anyloc_sim/` | código de octubre de este proyecto (mundos, Panther, seguidor de ruta); solo cambió `live_eval.py` | |
+| Mallas del Panther, la ZED X y el Ouster | Husarion y Stereolabs, ver `ros2/anyloc_sim/models/panther/NOTICE.md` | Apache 2.0 |
+| `ros2/third_party/lio_sam_jazzy.patch` | parche propio sobre LIO-SAM (Shan et al., IROS 2020) | BSD 3-Clause (LIO-SAM) |
 | Protocolo de evaluación | código y paper de AnyLoc | |
 | Gardens Point Walking | Glover y Milford (QUT), Zenodo 4590133 | CC BY 4.0 |
 | Baidu Mall | Sun et al., CVPR 2017 | la de los autores |

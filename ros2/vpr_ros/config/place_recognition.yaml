@@ -1,0 +1,17 @@
+# Parámetros del nodo place_recognition. Cualquiera se cambia al lanzar:
+#   ros2 launch vpr_ros place_recognition.launch.py map_file:=... method:=cls
+place_recognition:
+  ros__parameters:
+    map_file: ""                  # .pt de build_map (obligatorio)
+    route_dir: ""                 # carpeta de la ruta si se movió desde que se armó el mapa (solo para la imagen de depuración)
+    method: anyloc                # anyloc | cls | vlad-sift | bovw (tiene que estar en el mapa)
+    verifier: xfeat-fundamental   # none | sift-semejanza | sift-fundamental | xfeat-fundamental
+    top_n: 10                     # candidatos que pasan por la verificación geométrica
+    device: cuda                  # cuda | cpu
+    min_inliers: 15               # bajo esto el resultado sale con accepted=false y no se publica ~/position
+    image_topic: /zed/zed_node/left/image_rect_color
+    compressed: false             # true si image_topic es sensor_msgs/CompressedImage
+    rate_hz: 0.0                  # 0 = solo con el servicio ~/localize
+    max_image_age: 2.0            # s; no se localiza una imagen más vieja que esto
+    frame_id: map                 # marco de ~/position (el de las poses del mapa)
+    debug_candidates: 5

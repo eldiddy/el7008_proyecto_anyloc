@@ -1,0 +1,14 @@
+# Parámetros del nodo map_recorder. Un recorrido por lanzamiento: split=db
+# para el mapa y split=query para las consultas, en la misma carpeta.
+map_recorder:
+  ros__parameters:
+    out_dir: ""                   # carpeta de la ruta (obligatorio)
+    split: db                     # db | query
+    min_dist: 2.0                 # m entre cuadros guardados
+    image_topic: /zed/zed_node/left/image_rect_color
+    compressed: false
+    pose_topic: /fix
+    pose_type: fix                # fix (NavSatFix) | odom (Odometry)
+    max_pose_age: 0.5             # s entre la imagen y la última posición
+    # origin_lat y origin_lon: origen GNSS. Si no se dan, se usa el de origin.json
+    # o la primera posición recibida. En la simulación se pasan los del mundo.

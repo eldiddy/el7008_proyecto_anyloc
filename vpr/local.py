@@ -56,15 +56,22 @@ class LocalFeatures:
         return len(self.xy)
 
 
-def load_gray(path: str, resize: Resize) -> np.ndarray:
+def load_gray(src: str | np.ndarray, resize: Resize) -> np.ndarray:
     """Imagen en escala de grises con la misma política de tamaño que la evaluación.
 
-    No se recorta a múltiplos de 14: eso solo lo necesita DINOv2. Para achicar
-    se usa INTER_AREA, que promedia y no genera aliasing.
+    src es la ruta de un archivo o una imagen RGB uint8 [H, W, 3] en memoria.
+    El archivo se lee en color y se convierte igual que la imagen en memoria,
+    para que el nodo de ROS 2 vea exactamente los mismos grises que la
+    evaluación offline. No se recorta a múltiplos de 14: eso solo lo necesita
+    DINOv2. Para achicar se usa INTER_AREA, que promedia y no genera aliasing.
     """
-    img = cv2.imread(path, cv2.IMREAD_GRAYSCALE)
-    if img is None:
-        raise FileNotFoundError(path)
+    if isinstance(src, np.ndarray):
+        img = src if src.ndim == 2 else cv2.cvtColor(src, cv2.COLOR_RGB2GRAY)
+    else:
+        img = cv2.imread(src, cv2.IMREAD_COLOR)
+        if img is None:
+            raise FileNotFoundError(src)
+        img = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
     h, w = img.shape
     tw, th = resize.target_size(w, h)
     if (tw, th) != (w, h):
@@ -140,7 +147,8 @@ class XFeat:
 # Caché por dataset
 # --------------------------------------------------------------------------
 def _cache_file(cache_dir: str | Path, kind: str, paths: Sequence[str], resize: Resize, max_kp: int) -> Path:
-    key = hashlib.sha1(json.dumps({"kind": kind, "n": len(paths), "first": paths[0] if paths else "",
+    # v2: los grises salen de leer en color y convertir (ver load_gray)
+    key = hashlib.sha1(json.dumps({"v": 2, "kind": kind, "n": len(paths), "first": paths[0] if paths else "",
                                    "last": paths[-1] if paths else "", "resize": resize.spec,
                                    "max_kp": max_kp}).encode()).hexdigest()[:16]
     return Path(cache_dir) / "local" / f"{kind}_{key}.pt"

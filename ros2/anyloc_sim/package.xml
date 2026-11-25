@@ -1,0 +1,26 @@
+<?xml version="1.0"?>
+<?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
+<package format="3">
+  <name>anyloc_sim</name>
+  <version>0.1.0</version>
+  <description>Mundo de Gazebo tipo campus y Husarion Panther con ZED X (y opcionalmente ZED trasera y Ouster) para probar AnyLoc en simulación. Proyecto EL7008.</description>
+  <maintainer email="s.calderon.a@ug.uchile.cl">Sebastián Calderón</maintainer>
+  <license>BSD-3-Clause</license>
+  <!-- mallas en models/panther/meshes: Husarion y Stereolabs, Apache-2.0 (ver models/panther/NOTICE.md) -->
+
+  <exec_depend>rclpy</exec_depend>
+  <exec_depend>geometry_msgs</exec_depend>
+  <exec_depend>nav_msgs</exec_depend>
+  <exec_depend>ros_gz_sim</exec_depend>
+  <exec_depend>ros_gz_bridge</exec_depend>
+  <exec_depend>ros2bag</exec_depend>
+  <exec_depend>rosbag2_storage_mcap</exec_depend>
+  <exec_depend>sensor_msgs</exec_depend>
+  <exec_depend>sensor_msgs_py</exec_depend>
+  <exec_depend>python3-scipy</exec_depend>
+  <!-- pip: kiss-icp (odometría LiDAR). Opcional: lio_sam (ver ros2/setup_ws.sh) -->
+
+  <export>
+    <build_type>ament_python</build_type>
+  </export>
+</package>

@@ -1,0 +1,23 @@
+<?xml version="1.0"?>
+<?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
+<package format="3">
+  <name>vpr_ros</name>
+  <version>0.2.0</version>
+  <description>Reconocimiento de lugares con AnyLoc (y los baselines CLS, VLAD-SIFT y BoVW) para el Husarion Panther: grabador de rutas, mapa y nodo de localización. Proyecto R3 de EL7008.</description>
+  <maintainer email="s.calderon.a@ug.uchile.cl">Sebastián Calderón</maintainer>
+  <license>BSD-3-Clause</license>
+
+  <exec_depend>rclpy</exec_depend>
+  <exec_depend>geometry_msgs</exec_depend>
+  <exec_depend>nav_msgs</exec_depend>
+  <exec_depend>sensor_msgs</exec_depend>
+  <exec_depend>std_msgs</exec_depend>
+  <exec_depend>std_srvs</exec_depend>
+  <exec_depend>launch</exec_depend>
+  <exec_depend>launch_ros</exec_depend>
+  <!-- torch, opencv y el paquete vpr del repo vienen del entorno de Python (ver ros2/setup_ws.sh) -->
+
+  <export>
+    <build_type>ament_python</build_type>
+  </export>
+</package>

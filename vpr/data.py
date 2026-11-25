@@ -248,14 +248,18 @@ class Resize:
         raise ValueError(f"Política de tamaño no válida: {self.spec!r}")
 
 
-def preprocess(path: str, resize: Resize) -> torch.Tensor:
+def preprocess(src: str | np.ndarray, resize: Resize) -> torch.Tensor:
     """Imagen -> tensor [3, H, W] normalizado con la media y desviación de ImageNet.
 
+    src es la ruta de un archivo o una imagen RGB uint8 [H, W, 3] ya en
+    memoria (la que llega por ROS al nodo de localización). Las dos pasan por
+    el mismo camino, así que una imagen guardada en PNG y la misma imagen en
+    memoria dan el mismo tensor.
     Se redimensiona con interpolación bilineal de PIL y luego se recorta al
     centro a múltiplos de 14. Normalizar antes o después de redimensionar da
     lo mismo porque ambas operaciones son lineales.
     """
-    img = Image.open(path).convert("RGB")
+    img = (Image.fromarray(src) if isinstance(src, np.ndarray) else Image.open(src)).convert("RGB")
     w, h = img.size
     tw, th = resize.target_size(w, h)
     if (tw, th) != (w, h):
