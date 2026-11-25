@@ -55,6 +55,8 @@ source ~/venvs/anyloc/bin/activate
 python -m pytest -q tests          # ~77 tests en CPU, sin descargar pesos
 ```
 
+Si la terminal tiene ROS cargado (`source /opt/ros/jazzy/setup.bash` en el `.bashrc`), pytest intenta cargar los plugins de ROS y falla con `No module named 'lark'`. En ese caso se corre `PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 python -m pytest -q tests`.
+
 El entorno no toca el Python del sistema. Los pesos de DINOv2 se descargan la primera vez que se usa cada modelo y quedan en `~/.cache/torch/hub` (ViT-g/14 tiene ~1100 millones de parámetros y su archivo pesa ~4.2 GiB).
 
 ## Datos
