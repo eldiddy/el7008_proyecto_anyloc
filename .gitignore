@@ -8,3 +8,5 @@ logs/
 results/*.csv
 results/*.md
 !results/.gitkeep
+results/rankings/
+results/figuras_rerank/

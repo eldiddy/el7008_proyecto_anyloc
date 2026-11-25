@@ -32,14 +32,24 @@ consulta ─► descriptor ─► similitud coseno contra la base ─► N mejor
 | `vpr/bench.py`, `vpr/report.py` | Prueba de tiempo y memoria, tablas de resultados |
 | `vpr/unzip.py` | Descompresión de zips de más de 4 GiB escritos sin ZIP64 (lo usa `descargar_datos.sh`) |
 
-Los tests siguen el mismo orden (`tests/test_data.py`, `test_backbone.py`, ...).
+Parte 2 (baselines clásicos y re-ranking), en este orden:
+
+| Archivo | Qué hace |
+|---|---|
+| `vpr/local.py` | SIFT, RootSIFT y XFeat, con caché por dataset |
+| `vpr/bovw.py` | BoVW con tf-idf y VLAD sobre RootSIFT (reutiliza `kmeans.py` y `vlad.py`) |
+| `vpr/baselines.py` | Experimento E10, mismas columnas de CSV que `run.py` |
+| `vpr/rerank.py` | Calces, RANSAC por semejanza de la Tarea 2, matriz fundamental y reordenamiento del top-10 (E11) |
+| `vpr/viz.py` | Figuras de candidatos antes y después, y líneas de inliers |
+
+Los tests siguen el mismo orden (`tests/test_data.py`, `test_backbone.py`, ...). Los de la parte 2 están en `tests/test_parte2.py`.
 
 ## Instalación
 
 ```bash
-bash scripts/setup_env.sh          # venv en ~/venvs/anyloc, dependencias y DINOv2 en el commit fijado
+bash scripts/setup_env.sh          # venv en ~/venvs/anyloc, dependencias, DINOv2 y XFeat en commits fijados
 source ~/venvs/anyloc/bin/activate
-python -m pytest -q tests          # ~36 tests en CPU, sin descargar pesos
+python -m pytest -q tests          # ~54 tests en CPU, sin descargar pesos
 ```
 
 El entorno no toca el Python del sistema. Los pesos de DINOv2 se descargan la primera vez que se usa cada modelo y quedan en `~/.cache/torch/hub` (ViT-g/14 tiene ~1100 millones de parámetros y su archivo pesa ~4.2 GiB).
@@ -73,6 +83,9 @@ Si falta 17 Places, los experimentos usan el vocabulario de cada mapa (solo su b
 | E6 | `configs/e6_modelos.yaml` | ViT-S, B, L y g |
 | E8 | `configs/e8_power_norm.yaml` | Normalización por potencia antes de la intra-normalización |
 | E9 | `configs/e9_vocab_dominio_vs_mapa.yaml` | Vocabulario por dominio contra vocabulario por mapa (requiere 17 Places) |
+| E10 | `configs/e10_baselines.yaml` | Baselines BoVW-SIFT (1024 palabras) y VLAD-SIFT (K=64), en CPU |
+| E11 | `configs/e11_rerank.yaml` | Re-ranking del top-10 con tres verificaciones (SIFT y semejanza, SIFT y fundamental, XFeat y fundamental) |
+| E12 | `configs/e12_panther.yaml` | Configuraciones de DINOv2 candidatas para el Panther (bloques 31 y 35, K=32 y 128, más CLS), guardando su top-10 |
 | | `configs/prueba_cpu.yaml` | Prueba de humo en CPU con ViT-S, solo Gardens |
 
 Para correr:
@@ -84,6 +97,14 @@ bash scripts/lanzar.sh configs/e2_capas.yaml configs/e3_facetas.yaml configs/e4_
 python -m vpr.report results/resultados.csv > results/tablas.md
 ```
 
+La parte 2 corre en este orden, porque E11 lee los rankings que dejan E10 y E12 en `results/rankings/`:
+
+```bash
+bash scripts/lanzar.sh configs/e12_panther.yaml         # GPU
+python -m vpr.baselines configs/e10_baselines.yaml      # CPU, puede ir en paralelo con E12
+python -m vpr.rerank configs/e11_rerank.yaml            # CPU, deja results/rerank.csv y results/figuras_rerank/
+```
+
 `lanzar.sh` corre las configuraciones en serie porque ViT-g usa casi toda una GPU de 6 GB. Cualquier valor se cambia sin editar el YAML con `--set`, por ejemplo `--set batch_size=2` o `--set eval_resize.baidu=320x320`.
 
 Los centros y descriptores se guardan en `cache/` con un nombre que depende de toda la configuración que los produjo. Repetir o extender un experimento reutiliza lo que ya existe (E2 a E4 reutilizan el vocabulario y los descriptores de E1 en la fila que coincide). Borrar `cache/` obliga a recalcular todo.
@@ -91,6 +112,19 @@ Los centros y descriptores se guardan en `cache/` con un nombre que depende de t
 ### En Colab
 
 `notebooks/colab_e1_e4.ipynb` corre E1 a E4 en una T4. Lee el código (`anyloc-desde-cero.tar.gz`) y los zips de datos desde `MyDrive/EL7008_AnyLoc/`, y deja vocabularios, CSV, logs y un `estado.txt` con el avance en `MyDrive/EL7008_AnyLoc/desde_cero/salida/`. Como Colab gratis tiene 12.7 GB de RAM, arma el vocabulario de a 2 facetas por pasada (`--set vocab.facets_per_pass=2`), lo que da los mismos centros que todas juntas (`tests/test_pipeline.py`). Si la sesión se corta, volver a ejecutar todo salta los experimentos terminados.
+
+### Rutas propias
+
+Además de Gardens y Baidu, `load_dataset` acepta una ruta grabada con el robot o en simulación. Basta una carpeta `data/<nombre>/` con `db/`, `query/`, `db_poses.csv` y `query_poses.csv` (columnas `filename,x,y`, en metros). Una consulta tiene como positivos las imágenes de la base a menos de 5 m. Es el mismo formato que deja el grabador del paquete de ROS 2, así que cualquier config sirve con `--set datasets=[<nombre>]`.
+
+## Re-ranking (parte 2)
+
+El descriptor global ordena la base por parecido general y la verificación geométrica revisa los 10 primeros candidatos. Para cada par se buscan calces entre puntos locales, se ajusta con RANSAC una transformación y se reordena por número de inliers (los empates se deciden por la similitud global). Hay dos modelos.
+
+- **Semejanza (Tarea 2).** Escala, rotación y traslación a partir de un solo calce SIFT, con la prueba de razón 0.75 y 100 intentos de la tarea. Está vectorizado, pero da lo mismo que los loops originales. Solo funciona con SIFT, porque necesita la escala y la orientación de cada punto.
+- **Matriz fundamental.** MAGSAC++ de OpenCV con umbral de 3 px. No supone una escena plana, así que es el modelo que corresponde a dos fotos de un lugar tomadas desde posiciones distintas. Se usa con SIFT y con XFeat (Potje et al., CVPR 2024).
+
+`results/rerank.csv` trae, por dataset, ranking y verificación, el Recall antes y después, la mediana de inliers del primer candidato y el tiempo por consulta en un núcleo.
 
 ## De dónde sale cada número
 
@@ -118,6 +152,8 @@ El protocolo de evaluación (splits, radio de 10 m en Baidu, tamaños 480x640, n
 | `vpr/`, `scripts/`, `configs/`, `tests/` (salvo lo de abajo) | escrito para este proyecto | |
 | DINOv2, código y pesos | Meta, vía `torch.hub` en el commit `7764ea0f` | Apache 2.0 |
 | `tests/test_vlad_vs_anyloc.py` | importa `demo/utilities.py` de AnyLoc (commit `a9fda68c`) solo como referencia numérica | BSD 3-Clause |
+| `ransac_similarity` y `match_ratio` en `vpr/rerank.py` | adaptados de la Tarea 2 de EL7008 (genTransform, computeConsensus, filterMatches) | |
+| XFeat, código y pesos | Potje et al. (verlab), clon local en el commit `e92685f5` | Apache 2.0 |
 | Protocolo de evaluación | código y paper de AnyLoc | |
 | Gardens Point Walking | Glover y Milford (QUT), Zenodo 4590133 | CC BY 4.0 |
 | Baidu Mall | Sun et al., CVPR 2017 | la de los autores |

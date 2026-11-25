@@ -29,6 +29,7 @@ from PIL import Image
 
 IMG_EXTS = (".jpg", ".jpeg", ".png", ".bmp", ".ppm")
 PATCH = 14  # tamaño de parche de DINOv2 (ViT-*/14)
+ROUTE_RADIUS = 5.0  # metros; positivos en las rutas propias (simulación y campus)
 IMAGENET_MEAN = (0.485, 0.456, 0.406)
 IMAGENET_STD = (0.229, 0.224, 0.225)
 
@@ -168,16 +169,46 @@ def load_reference_only(root: str | Path, name: str, candidates: Sequence[str]) 
     raise FileNotFoundError(f"{name}: no encontré ninguna de {list(candidates)} en {root}")
 
 
+def _read_poses(csv_file: Path) -> tuple[list[str], np.ndarray]:
+    """Lee filename,x,y[,z] de un CSV de poses. Devuelve (nombres, posiciones [N, 2 o 3])."""
+    import csv
+    with open(csv_file) as f:
+        rows = list(csv.DictReader(f))
+    cols = ["x", "y"] + (["z"] if rows and "z" in rows[0] else [])
+    return [r["filename"] for r in rows], np.array([[float(r[c]) for c in cols] for r in rows])
+
+
+def load_route(root: str | Path, name: str, radius: float = ROUTE_RADIUS) -> VPRDataset:
+    """Ruta propia: dos recorridos de la misma ruta guardados como carpetas.
+
+    Formato (el mismo que deja el nodo map_recorder de ros2/vpr_ros):
+        <root>/db/*.png         primer recorrido (la base)
+        <root>/query/*.png      segundo recorrido (las consultas)
+        <root>/db_poses.csv     filename,x,y[,z] en metros, un marco fijo común
+        <root>/query_poses.csv
+    Positivos = imágenes de la base a menos de `radius` metros.
+    """
+    root = Path(root)
+    db_names, db_xyz = _read_poses(root / "db_poses.csv")
+    q_names, q_xyz = _read_poses(root / "query_poses.csv")
+    db = [str(root / "db" / n) for n in db_names]
+    q = [str(root / "query" / n) for n in q_names]
+    return VPRDataset(name, db, q, positives_by_radius(db_xyz, q_xyz, radius))
+
+
 DATASET_DIRS = {"gardens": "gardens", "baidu": "baidu", "17places": "17places"}
 
 
 def load_dataset(name: str, data_root: str | Path) -> VPRDataset:
-    root = Path(data_root) / DATASET_DIRS[name]
+    """Gardens, Baidu, o cualquier carpeta data_root/<name> con el formato de load_route."""
+    root = Path(data_root) / DATASET_DIRS.get(name, name)
     if name == "gardens":
         return load_gardens(root)
     if name == "baidu":
         return load_baidu(root)
-    raise ValueError(f"Dataset de evaluación desconocido: {name}")
+    if (root / "db_poses.csv").exists():
+        return load_route(root, name)
+    raise ValueError(f"Dataset de evaluación desconocido: {name} (no hay {root}/db_poses.csv)")
 
 
 def vocabulary_images(name: str, data_root: str | Path) -> list[str]:

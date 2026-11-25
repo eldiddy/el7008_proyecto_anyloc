@@ -66,6 +66,8 @@ class ExperimentConfig:
     fp16: bool = True
     cache_dir: str = "cache"
     results_csv: str = "results/resultados.csv"
+    save_topk: int = 10                  # candidatos por consulta que se guardan para el re-ranking (0 = no guardar)
+    rankings_dir: str = "results/rankings"
 
     def to_dict(self) -> dict:
         return asdict(self)

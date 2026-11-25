@@ -3,3 +3,5 @@ torch>=2.3          # SDPA con kernel de memoria eficiente, fp16 en GPUs Turing
 numpy>=1.26
 pillow>=10.0
 pyyaml>=6.0
+opencv-python-headless>=4.8   # SIFT y USAC_MAGSAC para la parte 2 (sin GUI, no choca con el OpenCV de ROS)
+tqdm>=4.60                    # lo importa XFeat

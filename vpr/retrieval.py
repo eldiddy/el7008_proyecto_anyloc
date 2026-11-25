@@ -11,6 +11,7 @@ producto de matrices que tarda milisegundos, así que no se usa faiss (D8).
 """
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Sequence
 
 import numpy as np
@@ -41,3 +42,30 @@ def recall_at(idx: np.ndarray, positives: Sequence[np.ndarray], ns: Sequence[int
     """Recall@N en porcentaje para cada N de ns."""
     hits = np.array([[np.isin(row[:n], pos).any() for n in ns] for row, pos in zip(idx, positives)])
     return {n: 100.0 * hits[:, j].mean() for j, n in enumerate(ns)}
+
+
+# --------------------------------------------------------------------------
+# Rankings guardados (los usa el re-ranking de vpr/rerank.py)
+# --------------------------------------------------------------------------
+def ranking_file(rankings_dir: str | Path, dataset: str, tag: str) -> Path:
+    return Path(rankings_dir) / f"{dataset}__{tag}.npz"
+
+
+def save_ranking(rankings_dir: str | Path, dataset: str, tag: str, idx: np.ndarray, sim: np.ndarray,
+                 db_paths: Sequence[str], q_paths: Sequence[str]) -> Path:
+    """Guarda los k primeros candidatos de cada consulta.
+
+    Pesa unos KB y permite re-rankear en CPU sin volver a calcular los
+    descriptores globales. Las rutas van dentro para comprobar después que el
+    ranking corresponde a las mismas imágenes y en el mismo orden.
+    """
+    f = ranking_file(rankings_dir, dataset, tag)
+    f.parent.mkdir(parents=True, exist_ok=True)
+    np.savez(f, idx=idx.astype(np.int32), sim=sim.astype(np.float32),
+             db_paths=np.array(db_paths), q_paths=np.array(q_paths))
+    return f
+
+
+def load_ranking(path: str | Path) -> dict:
+    with np.load(path) as z:
+        return {k: z[k] for k in z.files}

@@ -37,7 +37,7 @@ from .backbone import DINOV2_COMMIT, FacetKey, build_extractor, l2n
 from .config import ExperimentConfig, load_configs
 from .data import Resize, iter_batches, load_dataset, vocabulary_images
 from .kmeans import spherical_kmeans
-from .retrieval import recall_at, topk
+from .retrieval import recall_at, save_ranking, topk
 from .vlad import gem, vlad
 
 # Los parches de un vocabulario se suben enteros a la GPU si pesan menos que
@@ -256,6 +256,13 @@ def describe(ext, paths, resize, specs, centers_for, cfg, device):
     return out_desc, stats
 
 
+def ranking_tag(model: str, spec: tuple) -> str:
+    """Nombre corto del método para el archivo de ranking, p. ej. vitg14_vlad_L31-value_K128."""
+    agg, fk, K = spec
+    parts = [model.replace("dinov2_", ""), agg] + ([str(fk)] if fk else []) + ([f"K{K}"] if K else [])
+    return "_".join(parts)
+
+
 def desc_key(cfg, ds_name, n_imgs, spec, vname, n_vocab) -> str:
     agg, fk, K = spec
     return key_hash({"model": cfg.model, "commit": DINOV2_COMMIT, "pretrained": cfg.pretrained,
@@ -308,8 +315,11 @@ def run(cfg: ExperimentConfig) -> list[dict]:
             stats_file.write_text(json.dumps(stats))
         for spec, M in descs.items():
             agg, fk, K = spec
-            idx, _ = topk(M[: ds.n_db], M[ds.n_db:], max(cfg.recall_at), device=device)
+            idx, sim = topk(M[: ds.n_db], M[ds.n_db:], max(max(cfg.recall_at), cfg.save_topk), device=device)
             rec = recall_at(idx, ds.positives, cfg.recall_at)
+            if cfg.save_topk:
+                save_ranking(cfg.rankings_dir, ds_name, ranking_tag(cfg.model, spec),
+                             idx[:, :cfg.save_topk], sim[:, :cfg.save_topk], ds.db_paths, ds.q_paths)
             row = {"fecha": f"{datetime.now():%Y-%m-%d %H:%M}", "experimento": cfg.name, "dataset": ds_name,
                    "modelo": cfg.model, "agregacion": agg,
                    "capa": fk.layer if fk else "", "faceta": fk.facet if fk else "",
