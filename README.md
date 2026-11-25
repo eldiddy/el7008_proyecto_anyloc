@@ -110,6 +110,14 @@ bash scripts/lanzar.sh configs/e10_baselines.yaml       # CPU, puede ir en paral
 bash scripts/lanzar.sh configs/e11_rerank.yaml          # cuando terminen los dos; deja results/rerank.csv y results/figuras_rerank/
 ```
 
+Para dejarla corriendo sin nadie al frente está `scripts/parte2.sh`. Encadena en una sesión de tmux la descarga de datos, los tests, el bench, E12 y E10 a la vez, E11, las tablas y, si ya se corrió `ros2/setup_ws.sh`, la demo de Gazebo. Al final deja `~/parte2_resultados.tar.gz` con `results/` y `logs/`. Si un paso falla, se anota y se sigue con el siguiente. Para que tmux siga vivo al cerrar la sesión gráfica hay que activar una vez `loginctl enable-linger`.
+
+```bash
+loginctl enable-linger                 # una vez; con eso los procesos del usuario siguen después de cerrar sesión
+bash scripts/parte2.sh                 # vuelve de inmediato; la cadena corre en la sesión tmux 'parte2'
+cat logs/parte2_estado.txt             # una línea por paso con su código de salida
+```
+
 `lanzar.sh` corre las configuraciones en serie porque ViT-g usa casi toda una GPU de 6 GB. Cualquier valor se cambia sin editar el YAML con `--set`, por ejemplo `--set batch_size=2` o `--set eval_resize.baidu=320x320`.
 
 Los centros y descriptores se guardan en `cache/` con un nombre que depende de toda la configuración que los produjo. Repetir o extender un experimento reutiliza lo que ya existe (E2 a E4 reutilizan el vocabulario y los descriptores de E1 en la fila que coincide). Borrar `cache/` obliga a recalcular todo.
