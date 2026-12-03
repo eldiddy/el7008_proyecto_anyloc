@@ -13,6 +13,10 @@ rankings:
   - sift_vlad_K64
 verifiers: [sift-semejanza, sift-fundamental, xfeat-fundamental]
 top_n: 10
+# 0 reordena solo por inliers. 15 es el umbral con que el nodo acepta una
+# localización (min_inliers de place_recognition.yaml): bajo eso la
+# verificación no cuenta y queda el orden del descriptor global.
+min_inliers: [0, 15]
 max_kp: 2000
 params:
   ratio: 0.75             # filterMatches de la Tarea 2

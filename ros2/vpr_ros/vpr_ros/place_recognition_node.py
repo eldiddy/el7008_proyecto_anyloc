@@ -43,7 +43,7 @@ class PlaceRecognition(Node):
         self.declare_parameters("", [
             ("map_file", ""), ("route_dir", ""),
             ("method", "anyloc"), ("verifier", "xfeat-fundamental"), ("top_n", 10),
-            ("device", "cuda"), ("min_inliers", 15),
+            ("device", "cuda"), ("min_inliers", 15), ("rerank_min_inliers", 0),
             ("image_topic", "/zed/zed_node/left/image_rect_color"), ("compressed", False),
             ("rate_hz", 0.0), ("max_image_age", 2.0), ("frame_id", "map"), ("debug_candidates", 5),
         ])
@@ -52,7 +52,8 @@ class PlaceRecognition(Node):
             raise RuntimeError("falta el parámetro map_file")
         self.get_logger().info(f"cargando {g('map_file')} con {g('method')} + {g('verifier')} en {g('device')}")
         self.loc = Localizer(g("map_file"), g("method"), g("verifier"), g("top_n"), g("device"),
-                             RerankParams(), g("route_dir") or None)
+                             RerankParams(), g("route_dir") or None,
+                             rerank_min_inliers=g("rerank_min_inliers"))
         self.get_logger().info(f"mapa con {len(self.loc.db_names)} lugares listo ({self.loc.device})")
         self.min_inliers = g("min_inliers")
         self.last_msg = self.done_msg = None

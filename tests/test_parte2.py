@@ -186,6 +186,31 @@ def test_reorder_por_inliers_y_desempate_por_similitud():
     assert reorder(idx, sim, inl).tolist() == [[20, 10, 30, 40]]
 
 
+def test_reorder_con_umbral_deja_el_orden_global_si_nadie_lo_alcanza():
+    idx = np.array([[10, 20, 30, 40], [10, 20, 30, 40]])
+    sim = np.array([[0.9, 0.8, 0.7, 0.6]] * 2)
+    inl = np.array([[3, 9, 1, 0], [3, 9, 40, 0]])
+    assert reorder(idx, sim, inl, min_inliers=15).tolist() == [[10, 20, 30, 40], [30, 10, 20, 40]]
+    assert reorder(idx, sim, inl, min_inliers=0).tolist() == [[20, 10, 30, 40], [30, 20, 10, 40]]
+
+
+def test_report_compara_e12_con_el_paper_y_arma_la_tabla_de_e11(tmp_path, capsys):
+    from vpr import report
+    res = tmp_path / "res.csv"
+    res.write_text("experimento,dataset,modelo,agregacion,capa,faceta,K,R@1,R@5\n"
+                   "e12_panther,baidu,dinov2_vitg14,vlad,31,value,128,76.66,88.18\n"
+                   "e10_baselines,baidu,sift,bovw,,,1024,26.09,48.17\n")
+    rr = tmp_path / "rerank.csv"
+    rr.write_text("experimento,dataset,ranking,verificacion,min_inliers,R@1_antes,R@1\n"
+                  "e11_rerank,gardens,vitg14_cls,xfeat-fundamental,0,72.0,94.5\n"
+                  "e11_rerank,gardens,vitg14_cls,xfeat-fundamental,15,72.0,90.0\n")
+    report.main([str(res), "--rerank", str(rr)])
+    out = capsys.readouterr().out
+    assert "| baidu | vlad | 31 | value | 128 | 76.66 | 75.2 |" in out          # e12 contra la Tabla III
+    assert out.count("Comparación con la Tabla III") == 1                     # e10 no se compara
+    assert "## e11_rerank" in out and "| 15 | 72.0 | 90.0 |" in out
+
+
 def test_verify_pairs_no_depende_de_los_hilos():
     q = [sift(rotate(textured(s), 12), 300) for s in range(3)]
     db = [sift(textured(s), 300) for s in range(3)]
@@ -208,7 +233,9 @@ def test_baselines_y_rerank_de_punta_a_punta(tmp_path, monkeypatch):
     assert {r["agregacion"] for r in rows} == {"bovw", "vlad"}
     rcfg = rerank.RerankConfig(datasets=["ruta"], eval_resize={}, rankings=["sift_bovw_K64", "sift_vlad_K4"],
                                verifiers=["sift-semejanza", "sift-fundamental"], top_n=5, max_kp=400,
-                               workers=2, n_figures=1)
+                               workers=2, n_figures=1, min_inliers=[0, 1000])
     out = rerank.run(rcfg)
-    assert len(out) == 4 and all(r["R@1"] >= 80 for r in out)
+    assert len(out) == 8 and all(r["R@1"] >= 80 for r in out)
+    # con un umbral inalcanzable queda el orden del descriptor global
+    assert all(r["R@1"] == r["R@1_antes"] for r in out if r["min_inliers"] == 1000)
     assert any(Path(rcfg.figures_dir).rglob("*.jpg"))

@@ -6,6 +6,7 @@ poder correrlo en cualquier máquina con el CSV traído del PC del AMTC.
 
 Uso:
     python -m vpr.report results/resultados.csv > results/tablas.md
+    python -m vpr.report results/resultados.csv --rerank results/rerank.csv > results/tablas.md
 """
 from __future__ import annotations
 
@@ -40,20 +41,42 @@ def table(rows: list[dict], cols: list[str]) -> str:
 
 
 def comparison(rows: list[dict]) -> str:
-    out = ["| dataset | agregación | R@1 nuestro | R@1 paper | R@5 nuestro | R@5 paper | vocabulario |",
-           "|---|---|---|---|---|---|---|"]
+    out = ["| dataset | agregación | capa | faceta | K | R@1 nuestro | R@1 paper | R@5 nuestro | R@5 paper "
+           "| vocabulario |", "|---|---|---|---|---|---|---|---|---|---|"]
     for r in rows:
         ref = PAPER.get((r["agregacion"], r["dataset"]))
         if ref is None or r["modelo"] != "dinov2_vitg14":
             continue
-        out.append(f"| {r['dataset']} | {r['agregacion']} | {r['R@1']} | {ref[0]} | {r['R@5']} | {ref[1]} "
+        out.append(f"| {r['dataset']} | {r['agregacion']} | {r.get('capa', '')} | {r.get('faceta', '')} "
+                   f"| {r.get('K', '')} | {r['R@1']} | {ref[0]} | {r['R@5']} | {ref[1]} "
                    f"| {r.get('vocabulario', '')} |")
+    return "\n".join(out)
+
+
+RERANK_COLS = ["dataset", "ranking", "verificacion", "min_inliers", "R@1_antes", "R@1", "R@5_antes", "R@5",
+               "inliers_mediana_top1_antes", "inliers_mediana_top1", "ms_por_consulta_1_nucleo"]
+
+
+def rerank_tables(path: str) -> str:
+    """Tabla de E11: R@1 y R@5 antes y después de reordenar, una fila por ranking, verificación y umbral."""
+    with open(path) as f:
+        rows = list(csv.DictReader(f))
+    latest = {}
+    for r in rows:
+        latest[tuple(r.get(c, "") for c in ("experimento", "dataset", "ranking", "verificacion",
+                                             "min_inliers"))] = r
+    out = []
+    for exp in sorted({base_name(r["experimento"]) for r in latest.values()}):
+        g = sorted((r for r in latest.values() if base_name(r["experimento"]) == exp),
+                   key=lambda r: (r["dataset"], r["verificacion"], int(r.get("min_inliers") or 0)))
+        out.append(f"## {exp}\n\n" + table(g, RERANK_COLS) + "\n")
     return "\n".join(out)
 
 
 def main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("csv")
+    ap.add_argument("--rerank", help="CSV de vpr.rerank (E11)")
     args = ap.parse_args(argv)
     with open(args.csv) as f:
         rows = list(csv.DictReader(f))
@@ -68,10 +91,12 @@ def main(argv=None):
     for exp in sorted(groups):
         g = sorted(groups[exp], key=lambda r: (r["dataset"], r["agregacion"], r["experimento"]))
         print(f"## {exp}\n")
-        if exp.startswith("e1"):
+        if exp == "e1" or exp.startswith(("e1_", "e12_")):          # los que usan ViT-g como el paper
             print("Comparación con la Tabla III del paper (R@1 y R@5, %):\n")
             print(comparison(g) + "\n")
         print(table(g, ["experimento"] + COLS) + "\n")
+    if args.rerank:
+        print(rerank_tables(args.rerank))
 
 
 if __name__ == "__main__":

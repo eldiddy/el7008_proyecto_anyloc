@@ -15,7 +15,7 @@ from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
 
 ARGS = {"map_file": "", "method": "", "verifier": "", "image_topic": "", "rate_hz": "", "device": "",
-        "min_inliers": "", "top_n": "", "route_dir": "", "compressed": ""}
+        "min_inliers": "", "rerank_min_inliers": "", "top_n": "", "route_dir": "", "compressed": ""}
 
 
 def setup(context):
@@ -24,7 +24,7 @@ def setup(context):
     for k in ARGS:
         v = LaunchConfiguration(k).perform(context)
         if v:
-            over[k] = float(v) if k == "rate_hz" else int(v) if k in ("min_inliers", "top_n") else \
+            over[k] = float(v) if k == "rate_hz" else int(v) if k in ("min_inliers", "rerank_min_inliers", "top_n") else \
                 (v.lower() == "true") if k == "compressed" else os.path.expanduser(v)
     over["use_sim_time"] = LaunchConfiguration("use_sim_time").perform(context).lower() == "true"
     return [Node(package="vpr_ros", executable="place_recognition", name="place_recognition",

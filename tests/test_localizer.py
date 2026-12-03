@@ -58,6 +58,16 @@ def test_resultado_en_json_e_imagen_de_depuracion(sift_map):
     assert dbg.dtype == np.uint8 and dbg.ndim == 3 and dbg.shape[2] == 3
 
 
+def test_umbral_inalcanzable_deja_el_orden_del_descriptor_global(sift_map):
+    mapa, route = sift_map
+    sin = Localizer(mapa, "bovw", "none", top_n=5, device="cpu")
+    con = Localizer(mapa, "bovw", "sift-fundamental", top_n=5, device="cpu", rerank_min_inliers=10 ** 6)
+    img = rgb(route / "query" / "000003.png")
+    a, b = sin.localize(img), con.localize(img)
+    assert [c["db_index"] for c in a.candidates] == [c["db_index"] for c in b.candidates]
+    assert all(c["rank"] == c["rank_before"] for c in b.candidates)
+
+
 def test_evaluate_da_recall_completo(sift_map):
     mapa, route = sift_map
     out = evaluate(str(mapa), str(route), "bovw", "sift-semejanza", top_n=5, device="cpu", log=lambda *_: None)

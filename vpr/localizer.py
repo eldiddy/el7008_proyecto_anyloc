@@ -39,7 +39,7 @@ from .bovw import bovw, fit_vocabulary, idf_weights, vlad_sift, word_counts
 from .config import ExperimentConfig, KMeansConfig, VladConfig, VocabConfig, _from_dict, _set_dotted
 from .data import Resize, load_route, preprocess
 from .local import LocalFeatures, XFeat, extract_all, load_gray, sift
-from .rerank import VERIFIERS, RerankParams, matching_descriptors, verify
+from .rerank import VERIFIERS, RerankParams, matching_descriptors, reorder, verify
 from .retrieval import recall_at
 from .vlad import vlad
 
@@ -201,11 +201,12 @@ class Localizer:
 
     def __init__(self, map_file: str | Path, method: str = "anyloc", verifier: str = "xfeat-fundamental",
                  top_n: int = 10, device: str = "cuda", params: RerankParams | None = None,
-                 route_dir: str | None = None, dinov2_repo: str | None = None):
+                 route_dir: str | None = None, dinov2_repo: str | None = None, rerank_min_inliers: int = 0):
         self.map = torch.load(map_file, map_location="cpu", weights_only=False)
         if self.map.get("version") != MAP_VERSION:
             raise ValueError(f"{map_file}: versión de mapa {self.map.get('version')}, se esperaba {MAP_VERSION}")
         self.cfg = _from_dict(MapConfig, copy.deepcopy(self.map["config"]))
+        self.rerank_min_inliers = rerank_min_inliers       # ver rerank.reorder
         if method not in self.map["global"]:
             raise ValueError(f"El mapa no trae el método {method}; trae {sorted(self.map['global'])}")
         if verifier != "none" and verifier not in VERIFIERS:
@@ -285,7 +286,8 @@ class Localizer:
                 inliers[j], m = verify(fq, self.db_feats[d], self.verifier, self.params, rng, dq, self.db_desc[d])
                 matches[j] = (fq.xy[m[:, 0]], self.db_feats[d].xy[m[:, 1]])
         ms["verify"] = 1000 * (time.perf_counter() - t0)
-        order = np.lexsort((-sim, -inliers))          # igual que rerank.reorder, para una consulta
+        # mismo orden que E11: posiciones 0..N-1 reordenadas por inliers y similitud
+        order = reorder(np.arange(len(idx))[None], sim[None], inliers[None], self.rerank_min_inliers)[0]
         ms["total"] = 1000 * (time.perf_counter() - t_all)
 
         cands = [{"rank": r + 1, "db_index": int(idx[j]), "image": self.db_names[idx[j]],
@@ -316,11 +318,11 @@ class Localizer:
 # Evaluación offline del localizador (mismas consultas que la ruta)
 # --------------------------------------------------------------------------
 def evaluate(map_file: str, route: str, method: str, verifier: str, top_n: int = 10, device: str = "cuda",
-             log=print) -> dict:
+             log=print, min_inliers: int = 0) -> dict:
     """Pasa las consultas de la ruta por Localizer, como lo haría el nodo, y mide Recall@1 y tiempos."""
     from PIL import Image
     ds = load_route(route, Path(route).name)
-    loc = Localizer(map_file, method, verifier, top_n, device)
+    loc = Localizer(map_file, method, verifier, top_n, device, rerank_min_inliers=min_inliers)
     if [Path(p).name for p in ds.db_paths] != loc.db_names:
         raise ValueError("La base de la ruta no coincide con la del mapa")
     idx, times = [], []
@@ -329,7 +331,8 @@ def evaluate(map_file: str, route: str, method: str, verifier: str, top_n: int =
         idx.append([c["db_index"] for c in r.candidates])
         times.append(r.ms["total"])
     rec = recall_at(np.array(idx), ds.positives, [1, 5, 10])
-    out = {"metodo": method, "verificacion": verifier, **{f"R@{n}": round(v, 2) for n, v in rec.items()},
+    out = {"metodo": method, "verificacion": verifier, "min_inliers": min_inliers,
+           **{f"R@{n}": round(v, 2) for n, v in rec.items()},
            "ms_mediana": round(float(np.median(times)), 1), "n_consultas": ds.n_q}
     log(json.dumps(out))
     return out
@@ -358,12 +361,14 @@ def main(argv=None):
     e.add_argument("--verifier", default="xfeat-fundamental", choices=("none",) + VERIFIERS)
     e.add_argument("--top-n", type=int, default=10)
     e.add_argument("--device", default="cuda")
+    e.add_argument("--min-inliers", type=int, default=0, help="umbral del re-ranking (ver rerank.reorder)")
     args = ap.parse_args(argv)
     if args.cmd == "build":
         cfg = load_map_config(args.config, args.set + [f"route={args.route}"])
         build_map(cfg, args.out)
     else:
-        evaluate(args.map, args.route, args.method, args.verifier, args.top_n, args.device)
+        evaluate(args.map, args.route, args.method, args.verifier, args.top_n, args.device,
+                 min_inliers=args.min_inliers)
 
 
 if __name__ == "__main__":

@@ -65,7 +65,7 @@ corre e10 env OMP_NUM_THREADS=4 python -m vpr.baselines configs/e10_baselines.ya
 P10=$!
 wait $P12 $P10
 corre e11 python -m vpr.rerank configs/e11_rerank.yaml
-corre tablas sh -c "python -m vpr.report results/resultados.csv > results/tablas.md"
+corre tablas sh -c "python -m vpr.report results/resultados.csv --rerank results/rerank.csv > results/tablas.md"
 if [ -f "$HOME/vpr_ws/env.sh" ]; then
     # env.sh de ROS usa variables sin definir; la demo corre en su propio bash
     # sin pantalla: Gazebo usa EGL (--headless-rendering) y no debe buscar la sesión gráfica cerrada

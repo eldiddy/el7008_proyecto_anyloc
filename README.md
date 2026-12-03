@@ -99,7 +99,7 @@ Para correr:
 python -m vpr.bench configs/e1_reproduccion.yaml        # 1-2 min: tiempo y memoria reales en la GPU
 bash scripts/lanzar.sh configs/e1_reproduccion.yaml     # en tmux, log en logs/
 bash scripts/lanzar.sh configs/e2_capas.yaml configs/e3_facetas.yaml configs/e4_vocabulario.yaml
-python -m vpr.report results/resultados.csv > results/tablas.md
+python -m vpr.report results/resultados.csv --rerank results/rerank.csv > results/tablas.md
 ```
 
 La parte 2 corre en este orden, porque E11 lee los rankings que dejan E10 y E12 en `results/rankings/`. `lanzar.sh` elige el módulo por el nombre de la config (`vpr.baselines` para E10, `vpr.rerank` para E11):
@@ -137,7 +137,9 @@ El descriptor global ordena la base por parecido general y la verificación geom
 - **Semejanza (Tarea 2).** Escala, rotación y traslación a partir de un solo calce SIFT, con la prueba de razón 0.75 y 100 intentos de la tarea. Está vectorizado, pero da lo mismo que los loops originales. Solo funciona con SIFT, porque necesita la escala y la orientación de cada punto.
 - **Matriz fundamental.** MAGSAC++ de OpenCV con umbral de 3 px. No supone una escena plana, así que es el modelo que corresponde a dos fotos de un lugar tomadas desde posiciones distintas. Se usa con SIFT y con XFeat (Potje et al., CVPR 2024).
 
-`results/rerank.csv` trae, por dataset, ranking y verificación, el Recall antes y después, la mediana de inliers del primer candidato y el tiempo por consulta en un núcleo.
+`results/rerank.csv` trae, por dataset, ranking, verificación y umbral, el Recall antes y después, la mediana de inliers del primer candidato del descriptor global y el tiempo por consulta en un núcleo.
+
+El umbral `min_inliers` (en la config de E11, `[0, 15]`) hace que un candidato con menos inliers cuente como 0, así que si ningún candidato lo alcanza queda el orden del descriptor global. Hace falta porque en Gardens, de día contra noche, SIFT casi no calza (el lugar correcto tiene ~3 inliers) y reordenar por ese ruido baja el R@1 de AnyLoc de 98 a 78. Además la matriz fundamental se ajusta con 7 u 8 calces cualesquiera, así que con pocos calces siempre da ~8 inliers. El nodo tiene el mismo umbral en `rerank_min_inliers` y `vpr.localizer eval` en `--min-inliers`.
 
 ## ROS 2 y simulación
 

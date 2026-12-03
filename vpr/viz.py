@@ -75,18 +75,21 @@ def matches_panel(q_img: np.ndarray, db_img: np.ndarray, xy_q: np.ndarray, xy_db
     return label(out, f"{len(xy_q)} inliers")
 
 
-def save_rerank_figure(cfg, ds, tag, verifier, idx, new_idx, inliers, q_feats, db_feats, n_show: int = 5):
-    """Guarda figuras de ejemplo: consultas donde el re-ranking corrigió el primer candidato,
-    y si no hay, donde lo empeoró, y si no, las primeras consultas."""
+def save_rerank_figure(cfg, ds, tag, verifier, idx, new_idx, inliers, q_feats, db_feats, n_show: int = 5,
+                       sub: str | None = None):
+    """Guarda figuras de ejemplo: consultas donde el re-ranking corrigió el primer candidato
+    y donde lo empeoró, en partes iguales; si faltan, se completa con las primeras consultas."""
     from .local import load_gray
     from .data import Resize
     from .rerank import verify
     pos = [set(p.tolist()) for p in ds.positives]
     fixed = [i for i in range(len(idx)) if idx[i, 0] not in pos[i] and new_idx[i, 0] in pos[i]]
     broke = [i for i in range(len(idx)) if idx[i, 0] in pos[i] and new_idx[i, 0] not in pos[i]]
-    chosen = (fixed + broke + list(range(len(idx))))[: cfg.n_figures]
+    n_broke = min(len(broke), cfg.n_figures // 2)
+    chosen = fixed[: cfg.n_figures - n_broke] + broke[:n_broke]
+    chosen += [i for i in range(len(idx)) if i not in chosen][: cfg.n_figures - len(chosen)]
     resize = Resize(cfg.eval_resize.get(ds.name, "native"))
-    out_dir = Path(cfg.figures_dir) / ds.name / tag / verifier
+    out_dir = Path(cfg.figures_dir) / ds.name / tag / (sub or verifier)
     out_dir.mkdir(parents=True, exist_ok=True)
     for qi in chosen:
         q_img = load_gray(ds.q_paths[qi], resize)

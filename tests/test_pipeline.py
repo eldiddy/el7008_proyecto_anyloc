@@ -36,6 +36,7 @@ num_workers: 0
 device: cpu
 cache_dir: {tmp_path / 'cache'}
 results_csv: {tmp_path / 'res.csv'}
+rankings_dir: {tmp_path / 'rankings'}
 {extra}
 """)
     return cfg

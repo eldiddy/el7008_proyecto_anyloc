@@ -9,7 +9,12 @@ primeros candidatos (N = 10, como pide la ficha):
    calces y cuenta cuántos la cumplen (inliers),
 3. reordena los N candidatos por número de inliers. Los empates se deciden
    por la similitud del descriptor global, así que un candidato sin calces
-   no sube.
+   no sube. Con min_inliers > 0, un candidato con menos inliers que ese
+   umbral cuenta como 0: si ningún candidato lo alcanza, queda el orden del
+   descriptor global. Sirve cuando la verificación no es confiable (por
+   ejemplo SIFT entre día y noche en Gardens, donde el lugar correcto tiene
+   ~3 inliers), y porque la matriz fundamental se ajusta con 7 u 8 calces
+   cualesquiera, así que con pocos calces siempre da ~8 inliers.
 Un lugar correcto tiene muchos calces que respetan una misma geometría; uno
 equivocado tiene pocos y desordenados.
 
@@ -169,11 +174,13 @@ def verify(fq: LocalFeatures, fdb: LocalFeatures, verifier: str, p: RerankParams
     return int(mask.sum()), m[mask]
 
 
-def reorder(idx: np.ndarray, sim: np.ndarray, inliers: np.ndarray) -> np.ndarray:
+def reorder(idx: np.ndarray, sim: np.ndarray, inliers: np.ndarray, min_inliers: int = 0) -> np.ndarray:
     """Reordena los candidatos de cada consulta por inliers y, en empate, por similitud.
 
     idx, sim, inliers: [N_q, N]. Devuelve los índices de la base reordenados [N_q, N].
+    Los candidatos con menos de min_inliers inliers cuentan como 0.
     """
+    inliers = np.where(inliers >= min_inliers, inliers, 0)
     order = np.lexsort((-sim, -inliers), axis=1)        # la última clave manda: inliers
     return np.take_along_axis(idx, order, axis=1)
 
@@ -221,6 +228,7 @@ class RerankConfig:
         "vitg14_cls", "sift_bovw_K1024", "sift_vlad_K64"])
     verifiers: list[str] = field(default_factory=lambda: list(VERIFIERS))
     top_n: int = 10
+    min_inliers: list[int] = field(default_factory=lambda: [0])   # un resultado por umbral (ver reorder)
     max_kp: int = 2000
     params: RerankParams = field(default_factory=RerankParams)
     recall_at: list[int] = field(default_factory=lambda: [1, 5, 10])
@@ -281,20 +289,24 @@ def run(cfg: RerankConfig) -> list[dict]:
             ms_pair = _load_ms(cache)
             for tag, (idx, sim) in rankings.items():
                 inliers = np.array([[done[(qi, int(d))] for d in row] for qi, row in enumerate(idx)])
-                new_idx = reorder(idx, sim, inliers)
                 before = recall_at(idx, ds.positives, cfg.recall_at)
-                after = recall_at(new_idx, ds.positives, cfg.recall_at)
-                rows.append({"fecha": f"{datetime.now():%Y-%m-%d %H:%M}", "experimento": cfg.name,
-                             "dataset": ds_name, "ranking": tag, "verificacion": verifier, "top_n": cfg.top_n,
-                             **{f"R@{n}_antes": round(before[n], 2) for n in cfg.recall_at},
-                             **{f"R@{n}": round(after[n], 2) for n in cfg.recall_at},
-                             "inliers_mediana_top1": int(np.median(inliers[np.arange(len(idx)), 0])),
-                             "ms_por_consulta_1_nucleo": round(ms_pair * cfg.top_n, 1),
-                             "params": _params_key(cfg), "commit": git_commit()})
-                log(f"  {tag:28s} {verifier:18s} R@1 {before[1]:.1f} -> {after[1]:.1f}   "
-                    f"R@5 {before[5]:.1f} -> {after[5]:.1f}")
-                if cfg.n_figures:
-                    save_rerank_figure(cfg, ds, tag, verifier, idx, new_idx, inliers, q_f, db_f)
+                for tau in cfg.min_inliers:
+                    new_idx = reorder(idx, sim, inliers, tau)
+                    after = recall_at(new_idx, ds.positives, cfg.recall_at)
+                    rows.append({"fecha": f"{datetime.now():%Y-%m-%d %H:%M}", "experimento": cfg.name,
+                                 "dataset": ds_name, "ranking": tag, "verificacion": verifier,
+                                 "top_n": cfg.top_n, "min_inliers": tau,
+                                 **{f"R@{n}_antes": round(before[n], 2) for n in cfg.recall_at},
+                                 **{f"R@{n}": round(after[n], 2) for n in cfg.recall_at},
+                                 # inliers del primer candidato del descriptor global (antes de reordenar)
+                                 "inliers_mediana_top1_antes": int(np.median(inliers[:, 0])),
+                                 "ms_por_consulta_1_nucleo": round(ms_pair * cfg.top_n, 1),
+                                 "params": _params_key(cfg), "commit": git_commit()})
+                    log(f"  {tag:28s} {verifier:18s} min {tau:<3d} R@1 {before[1]:.1f} -> {after[1]:.1f}   "
+                        f"R@5 {before[5]:.1f} -> {after[5]:.1f}")
+                    if cfg.n_figures:
+                        sub = verifier if tau == 0 else f"{verifier}_min{tau}"
+                        save_rerank_figure(cfg, ds, tag, verifier, idx, new_idx, inliers, q_f, db_f, sub=sub)
     append_csv(cfg.results_csv, rows)
     log(f"Resultados en {cfg.results_csv}")
     return rows
