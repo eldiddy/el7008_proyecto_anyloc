@@ -138,3 +138,14 @@ def test_falla_antes_de_crear_archivos(tmp_path):
     with pytest.raises(FileExistsError):
         grabar_zed.record(sl, args_for(tmp_path))                        # nunca mezcla dos recorridos
     assert "init" not in calls
+
+
+def test_un_intento_sin_imagenes_no_bloquea_el_siguiente(tmp_path):
+    sl, _ = fake_sl(n_frames=5, searching=10)               # nunca hay pose: no guarda nada
+    old = signal.getsignal(signal.SIGINT)
+    try:
+        assert grabar_zed.record(sl, args_for(tmp_path)) == 0
+        sl, _ = fake_sl(n_frames=12, searching=0)
+        assert grabar_zed.record(sl, args_for(tmp_path)) == 3   # x = 0.5, 2.5, 4.5 -> 3 imágenes
+    finally:
+        signal.signal(signal.SIGINT, old)

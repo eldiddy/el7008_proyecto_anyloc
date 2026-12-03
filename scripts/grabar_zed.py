@@ -72,8 +72,14 @@ def record(sl, args) -> int:
     if args.area_in and not Path(args.area_in).exists():
         raise FileNotFoundError(f"no existe el mapa de áreas {args.area_in}")
     split_dir = Path(args.out) / args.split
-    if (split_dir.exists() and any(split_dir.iterdir())) or (Path(args.out) / f"{args.split}_poses.csv").exists():
+    leftovers = [Path(args.out) / f"{args.split}_{s}.csv" for s in ("poses", "tiempos")]
+    if split_dir.exists() and any(split_dir.iterdir()):
         raise FileExistsError(f"{split_dir} ya tiene un recorrido; usar otra carpeta o borrarlo")
+    for f in leftovers:              # un intento anterior que no guardó ninguna imagen (p. ej. sin relocalizar)
+        if f.exists():
+            if len(f.read_text().splitlines()) > 1:
+                raise FileExistsError(f"{f} ya tiene filas; usar otra carpeta o borrarlo")
+            f.unlink()
     cam = open_camera(sl, args)
     writer = RouteWriter(args.out, args.split, args.min_dist)
     times_f = open(Path(args.out) / f"{args.split}_tiempos.csv", "w", newline="")
