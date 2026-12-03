@@ -7,6 +7,7 @@ import types
 from enum import Enum
 from pathlib import Path
 
+import cv2
 import numpy as np
 import pytest
 
@@ -81,7 +82,8 @@ def fake_sl(n_frames=40, searching=3, step=0.5):
             return sl.POSITIONAL_TRACKING_STATE.SEARCHING if self.i <= searching else sl.POSITIONAL_TRACKING_STATE.OK
 
         def retrieve_image(self, mat, _):
-            mat.data = np.full((12, 16, 4), self.i, np.uint8)
+            mat.data = np.zeros((12, 16, 4), np.uint8)
+            mat.data[..., 0], mat.data[..., 2], mat.data[..., 3] = self.i, 200, 255     # B = i, R = 200 (BGRA)
 
         def get_timestamp(self, _):
             return types.SimpleNamespace(get_nanoseconds=lambda: 1000 * self.i)
@@ -101,7 +103,7 @@ def fake_sl(n_frames=40, searching=3, step=0.5):
 
 def args_for(tmp_path, **kw):
     a = dict(out=tmp_path / "ruta", split="db", min_dist=2.0, resolution="HD1200", fps=15,
-             area_in=None, area_out=tmp_path / "ruta" / "zona.area", svo=tmp_path / "ruta" / "db.svo2")
+             area_in=None, area_out=tmp_path / "ruta" / "zona.area")
     a.update(kw)
     return types.SimpleNamespace(**a)
 
@@ -122,8 +124,11 @@ def test_guarda_cada_2_m_solo_con_pose_y_cierra_todo(tmp_path):
     with open(tmp_path / "ruta" / "db_tiempos.csv") as f:
         t = list(csv.DictReader(f))
     assert [r["filename"] for r in t] == [r["filename"] for r in rows] and t[0]["t_ns"] == "4000"
-    assert len(list((tmp_path / "ruta" / "db").glob("*.png"))) == 10
-    assert calls["area_out"].endswith("zona.area") and calls["svo_closed"] and calls["closed"]
+    pngs = sorted((tmp_path / "ruta" / "db").glob("*.png"))
+    assert len(pngs) == 10
+    img = cv2.imread(str(pngs[0]))                                     # el PNG propio lo lee OpenCV
+    assert img.shape == (12, 16, 3) and img[0, 0].tolist() == [4, 0, 200]   # BGR: B = cuadro 4, R = 200
+    assert calls["area_out"].endswith("zona.area") and calls["closed"]
     assert calls["init"].depth_mode == sl.DEPTH_MODE.NEURAL and calls["track"].enable_area_memory
 
 
@@ -149,3 +154,40 @@ def test_un_intento_sin_imagenes_no_bloquea_el_siguiente(tmp_path):
         assert grabar_zed.record(sl, args_for(tmp_path)) == 3   # x = 0.5, 2.5, 4.5 -> 3 imágenes
     finally:
         signal.signal(signal.SIGINT, old)
+
+
+
+def test_png_propio_igual_a_opencv(tmp_path):
+    rgb = np.random.default_rng(0).integers(0, 256, (37, 53, 3), dtype=np.uint8)
+    grabar_zed.write_png(tmp_path / "a.png", rgb)
+    assert np.array_equal(cv2.imread(str(tmp_path / "a.png"))[:, :, ::-1], rgb)
+
+
+def test_probar_guarda_una_imagen_sin_tocar_rutas(tmp_path, capsys):
+    sl, calls = fake_sl(n_frames=10 ** 6)
+    grabar_zed.probe(sl, args_for(tmp_path, out=tmp_path / "prueba"))
+    assert (tmp_path / "prueba" / "prueba.png").exists() and calls["closed"]
+    assert "cámara OK: 30/30" in capsys.readouterr().out
+    assert not list((tmp_path / "prueba").glob("*.csv"))
+
+
+
+def test_se_detiene_con_el_archivo_parar(tmp_path):
+    sl, _ = fake_sl(n_frames=10 ** 6, searching=0)
+    out = tmp_path / "ruta"
+    out.mkdir()
+    (out / "PARAR").touch()                                     # restos de una grabación anterior: se ignora
+    grab = sl.Camera.grab
+
+    def grab_y_parar(self, rt):
+        if self.i == 20:
+            (out / "PARAR").touch()
+        return grab(self, rt)
+
+    sl.Camera.grab = grab_y_parar
+    old = signal.getsignal(signal.SIGINT)
+    try:
+        n = grabar_zed.record(sl, args_for(tmp_path))
+    finally:
+        signal.signal(signal.SIGINT, old)
+    assert n == 6 and not (out / "PARAR").exists()             # cuadros 1..21: x = 0.5, 2.5, ..., 10.5
