@@ -160,7 +160,11 @@ class LiveView:
             def log_message(self, *_):           # sin una línea por cada pedido en el log
                 pass
 
-        self.server = ThreadingHTTPServer(("0.0.0.0", port), Handler)
+        try:
+            self.server = ThreadingHTTPServer(("0.0.0.0", port), Handler)
+        except OSError as e:
+            raise SystemExit(f"el puerto {port} está ocupado ({e}). ¿Hay otra grabación corriendo? "
+                             "Revisar con: ps aux | grep [g]rabar_zed") from e
         self.port = self.server.server_address[1]
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
 
