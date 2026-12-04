@@ -31,6 +31,8 @@ def fake_sl(n_frames=40, searching=3, step=0.5):
     sl.REFERENCE_FRAME = Enum("RF", "WORLD")
     sl.VIEW = Enum("VIEW", "LEFT")
     sl.TIME_REFERENCE = Enum("TR", "IMAGE")
+    sl.AREA_EXPORTING_STATE = Enum("AREA", "SUCCESS RUNNING NOT_STARTED")
+    sl.MEM = Enum("MEM", "CPU")
     sl.InitParameters = sl.RuntimeParameters = sl.PositionalTrackingParameters = types.SimpleNamespace
     sl.RecordingParameters = lambda path, mode: types.SimpleNamespace(path=path, mode=mode)
     calls = {}
@@ -41,6 +43,9 @@ def fake_sl(n_frames=40, searching=3, step=0.5):
 
         def get_data(self):
             return self.data
+
+        def free(self, mem):
+            calls["mat_freed"] = mem
 
     class Translation:
         def __init__(self, v=(0, 0, 0)):
@@ -92,11 +97,25 @@ def fake_sl(n_frames=40, searching=3, step=0.5):
         def disable_recording(self):
             calls["svo_closed"] = True
 
-        def disable_positional_tracking(self, area=""):
-            calls["area_out"] = area
+        def save_area_map(self, path):
+            # al pedir el mapa, las imágenes y los CSV ya tienen que estar cerrados en el disco
+            poses = Path(path).parent / "db_poses.csv"
+            calls["filas_al_guardar_mapa"] = len(poses.read_text().splitlines()) if poses.exists() else None
+            calls["area_out"], self.export_polls = path, 0
+            return sl.ERROR_CODE.SUCCESS
+
+        def get_area_export_state(self):
+            self.export_polls += 1                      # el SDK lo escribe en segundo plano
+            if self.export_polls < 3:
+                return sl.AREA_EXPORTING_STATE.RUNNING
+            Path(calls["area_out"]).write_bytes(b"area")
+            return sl.AREA_EXPORTING_STATE.SUCCESS
+
+        def disable_positional_tracking(self):
+            calls["tracking_off"] = "area_out" not in calls or Path(calls["area_out"]).exists()
 
         def close(self):
-            calls["closed"] = True
+            calls["closed"] = calls.get("tracking_off", False) and "mat_freed" in calls
 
     sl.Mat, sl.Pose, sl.Translation, sl.Camera = Mat, Pose, Translation, Camera
     return sl, calls
@@ -129,7 +148,8 @@ def test_guarda_cada_2_m_solo_con_pose_y_cierra_todo(tmp_path):
     assert len(pngs) == 10
     img = cv2.imread(str(pngs[0]))                                     # el PNG propio lo lee OpenCV
     assert img.shape == (12, 16, 3) and img[0, 0].tolist() == [4, 0, 200]   # BGR: B = cuadro 4, R = 200
-    assert calls["area_out"].endswith("zona.area") and calls["closed"]
+    assert calls["area_out"].endswith("zona.area") and (tmp_path / "ruta" / "zona.area").exists()
+    assert calls["filas_al_guardar_mapa"] == 11 and calls["closed"]   # cabecera + 10 filas antes del mapa
     assert calls["init"].depth_mode == sl.DEPTH_MODE.NEURAL and calls["track"].enable_area_memory
 
 

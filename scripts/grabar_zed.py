@@ -51,8 +51,9 @@ from pathlib import Path
 
 import numpy as np
 
-VERSION = "grabar_zed 4-dic-2026"
+VERSION = "grabar_zed 4-dic-2026b"
 NO_FRAMES_S = 2.0       # segundos sin cuadros antes de avisar
+AREA_TIMEOUT_S = 300    # espera máxima a que el SDK termine de escribir el mapa de áreas
 DEPTH_MODES = ("NEURAL_LIGHT", "NEURAL", "PERFORMANCE")   # el seguimiento necesita profundidad; el primero que exista
 
 
@@ -223,6 +224,33 @@ def open_camera(sl, args):
     return cam
 
 
+def save_area(sl, cam, path, timeout=AREA_TIMEOUT_S) -> bool:
+    """Guarda el mapa de áreas y espera a que termine antes de cerrar la cámara.
+
+    El SDK lo escribe en segundo plano (save_area_map es asíncrono), así que se
+    consulta get_area_export_state hasta que deja de estar RUNNING, como en el
+    ejemplo de la documentación de Stereolabs.
+    """
+    print(f"guardando el mapa de áreas en {path} ...", flush=True)
+    if cam.save_area_map(str(path)) != sl.ERROR_CODE.SUCCESS:
+        print("AVISO: el SDK no aceptó guardar el mapa de áreas", flush=True)
+        return False
+    t0 = time.monotonic()
+    state = cam.get_area_export_state()
+    while state == sl.AREA_EXPORTING_STATE.RUNNING and time.monotonic() - t0 < timeout:
+        time.sleep(0.1)
+        state = cam.get_area_export_state()
+    ok = state == sl.AREA_EXPORTING_STATE.SUCCESS
+    print(f"mapa de áreas: {state}" + ("" if ok else " (AVISO: puede estar incompleto)"), flush=True)
+    return ok
+
+
+def close_camera(sl, cam, image):
+    cam.disable_positional_tracking()
+    image.free(sl.MEM.CPU)
+    cam.close()
+
+
 def probe(sl, args):
     """Abre la cámara, lee unos cuadros y guarda uno en <out>/prueba.png. No toca ninguna ruta."""
     cam = open_camera(sl, args)
@@ -237,8 +265,7 @@ def probe(sl, args):
         print(f"{VERSION}: cámara OK: {ok}/30 cuadros, imagen {rgb.shape[1]}x{rgb.shape[0]}, seguimiento {state}, "
               f"guardada en {Path(args.out) / 'prueba.png'}", flush=True)
     finally:
-        cam.disable_positional_tracking("")
-        cam.close()
+        close_camera(sl, cam, image)
 
 
 def record(sl, args) -> int:
@@ -315,15 +342,17 @@ def record(sl, args) -> int:
                             detalle=f"{args.split}: {writer.count} imágenes ({ago}), {pos}")
                 t_view = now
     finally:
+        # Primero las imágenes y los CSV: si el SDK falla al cerrarse, la ruta ya está completa en el disco.
+        writer.close()
+        print(f"{writer.count} imágenes guardadas en {Path(args.out) / args.split}; cerrando la cámara", flush=True)
         if view:
             view.close()
         if stop_file.exists():
             stop_file.unlink()
-        # Al desactivar el seguimiento con una ruta se guarda el mapa de áreas.
-        cam.disable_positional_tracking(str(args.area_out) if args.area_out else "")
-        cam.close()
-        writer.close()
-    print(f"listo: {writer.count} imágenes en {Path(args.out) / args.split}", flush=True)
+        if args.area_out:
+            save_area(sl, cam, args.area_out)
+        close_camera(sl, cam, image)
+    print("listo: cámara cerrada", flush=True)
     return writer.count
 
 
