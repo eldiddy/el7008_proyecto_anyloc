@@ -20,10 +20,16 @@ inercial), sin GPS. Para que los dos recorridos queden en el mismo marco:
   primero al reconocer el lugar y recién ahí empieza a guardar imágenes.
 Conviene igual partir los dos desde el mismo punto y mirando hacia el mismo lado.
 
+Para no recorrer el campus grabando nada, el log dice cada 5 s cuántas
+imágenes van, el estado del seguimiento y los cuadros por segundo, y avisa si
+la cámara deja de entregar cuadros. Con --vista PUERTO además sirve una página
+que se abre desde el navegador (por ejemplo el celular conectado a la red del
+Panther) con la imagen de la cámara cada medio segundo y ese mismo estado.
+
 Uso (dentro del contenedor):
     python3 grabar_zed.py --probar --out /tmp/prueba_zed
-    python3 grabar_zed.py --out rutas/campus --split db --area-out rutas/campus/zona.area
-    python3 grabar_zed.py --out rutas/campus --split query --area-in rutas/campus/zona.area
+    python3 grabar_zed.py --out rutas/campus --split db --area-out rutas/campus/zona.area --vista 8765
+    python3 grabar_zed.py --out rutas/campus --split query --area-in rutas/campus/zona.area --vista 8765
 Se termina con Ctrl+C, con SIGINT o creando el archivo <out>/PARAR (sirve cuando corre
 en segundo plano con docker exec -d: `docker exec zed_dev touch <out>/PARAR`).
 Lo grabado hasta ahí queda usable.
@@ -36,16 +42,21 @@ import math
 import signal
 import struct
 import time
+import json
+import threading
 import zlib
 from concurrent.futures import ThreadPoolExecutor
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import numpy as np
 
+VERSION = "grabar_zed 4-dic-2026"
+NO_FRAMES_S = 2.0       # segundos sin cuadros antes de avisar
 DEPTH_MODES = ("NEURAL_LIGHT", "NEURAL", "PERFORMANCE")   # el seguimiento necesita profundidad; el primero que exista
 
 
-def write_png(path: Path, rgb: np.ndarray, level: int = 6):
+def png_bytes(rgb: np.ndarray, level: int = 6) -> bytes:
     """PNG RGB de 8 bits con solo numpy y zlib (el contenedor puede no tener OpenCV ni Pillow).
 
     Usa el filtro "Up" de PNG en todas las filas (cada fila menos la de arriba,
@@ -60,8 +71,12 @@ def write_png(path: Path, rgb: np.ndarray, level: int = 6):
     def chunk(kind: bytes, data: bytes) -> bytes:
         return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data) & 0xFFFFFFFF)
 
-    Path(path).write_bytes(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0))
-                           + chunk(b"IDAT", zlib.compress(raw, level)) + chunk(b"IEND", b""))
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0))
+            + chunk(b"IDAT", zlib.compress(raw, level)) + chunk(b"IEND", b""))
+
+
+def write_png(path: Path, rgb: np.ndarray, level: int = 6):
+    Path(path).write_bytes(png_bytes(rgb, level))
 
 
 class RouteWriter:
@@ -105,6 +120,61 @@ class RouteWriter:
         self.pool.shutdown(wait=True)          # termina de escribir las imágenes pendientes
         self.poses_f.close()
         self.times_f.close()
+
+
+PAGE = """<!doctype html><html><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1"><meta http-equiv="refresh" content="1">
+<title>ZED</title><style>body{{font-family:sans-serif;margin:8px;background:#111;color:#eee}}
+img{{width:100%;max-width:960px}}b{{font-size:1.4em;color:{color}}}</style></head>
+<body><b>{headline}</b><br>{detail}<br><img src="/vista.png?{t}"></body></html>"""
+
+
+class LiveView:
+    """Página con la última imagen de la cámara y el estado de la grabación (solo biblioteca estándar)."""
+
+    def __init__(self, port: int):
+        self.lock = threading.Lock()
+        self.png = b""
+        self.status = {"titular": "abriendo la cámara", "color": "orange", "detalle": ""}
+        view = self
+
+        class Handler(BaseHTTPRequestHandler):
+            def do_GET(self):
+                with view.lock:
+                    png, st = view.png, dict(view.status)
+                if self.path.startswith("/vista.png"):
+                    body, kind = png, "image/png"
+                elif self.path.startswith("/estado"):
+                    body, kind = json.dumps(st).encode(), "application/json"
+                else:
+                    body = PAGE.format(color=st["color"], headline=st["titular"], detail=st["detalle"],
+                                       t=time.time()).encode()
+                    kind = "text/html; charset=utf-8"
+                self.send_response(200)
+                self.send_header("Content-Type", kind)
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def log_message(self, *_):           # sin una línea por cada pedido en el log
+                pass
+
+        self.server = ThreadingHTTPServer(("0.0.0.0", port), Handler)
+        self.port = self.server.server_address[1]
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+
+    def update(self, rgb: np.ndarray | None = None, **status):
+        # 1920x1200 -> 480x300 y compresión rápida, fuera del candado
+        png = png_bytes(np.ascontiguousarray(rgb[::4, ::4]), level=1) if rgb is not None else None
+        with self.lock:
+            if png is not None:
+                self.png = png
+            self.status.update(status)
+
+    def close(self):
+        self.server.shutdown()
+        self.server.server_close()
 
 
 def bgra_to_rgb(bgra: np.ndarray) -> np.ndarray:
@@ -160,7 +230,7 @@ def probe(sl, args):
         rgb = bgra_to_rgb(image.get_data())
         Path(args.out).mkdir(parents=True, exist_ok=True)
         write_png(Path(args.out) / "prueba.png", rgb)
-        print(f"cámara OK: {ok}/30 cuadros, imagen {rgb.shape[1]}x{rgb.shape[0]}, seguimiento {state}, "
+        print(f"{VERSION}: cámara OK: {ok}/30 cuadros, imagen {rgb.shape[1]}x{rgb.shape[0]}, seguimiento {state}, "
               f"guardada en {Path(args.out) / 'prueba.png'}", flush=True)
     finally:
         cam.disable_positional_tracking("")
@@ -172,35 +242,77 @@ def record(sl, args) -> int:
     stop_file = Path(args.out) / "PARAR"
     if stop_file.exists():
         stop_file.unlink()                     # de una grabación anterior
-    cam = open_camera(sl, args)
+    # La vista va primero: si el puerto está ocupado falla antes de tomar la cámara o crear archivos.
+    view = LiveView(args.vista) if args.vista else None
+    try:
+        cam = open_camera(sl, args)
+    except Exception:
+        if view:
+            view.close()
+        raise
     writer = RouteWriter(Path(args.out), args.split, args.min_dist)
     stop = {"now": False}
     signal.signal(signal.SIGINT, lambda *_: stop.update(now=True))
     signal.signal(signal.SIGTERM, lambda *_: stop.update(now=True))
 
+    if view:
+        print(f"vista en vivo en el puerto {view.port} (http://<ip de la jetson>:{view.port})", flush=True)
     image, pose, runtime = sl.Mat(), sl.Pose(), sl.RuntimeParameters()
-    last_state, t_log, n_grab = None, time.time(), 0
-    print(f"grabando {args.split} en {args.out} (Ctrl+C para terminar)", flush=True)
+    last_state, n_grab, n_window = None, 0, 0
+    t_log = t_view = t_ok = time.time()
+    t_saved, warned = None, False
+    x, y = None, None
+    print(f"{VERSION}: grabando {args.split} en {args.out} (Ctrl+C o touch {stop_file} para terminar)", flush=True)
     try:
         while not stop["now"] and not stop_file.exists():
+            now = time.time()
             if cam.grab(runtime) != sl.ERROR_CODE.SUCCESS:
+                if now - t_ok > NO_FRAMES_S and not warned:
+                    print(f"AVISO: la cámara no entrega cuadros hace {now - t_ok:.0f} s", flush=True)
+                    warned = True
+                    if view:
+                        view.update(titular="SIN CUADROS DE LA CÁMARA", color="red")
+                time.sleep(0.01)
                 continue
+            if warned:
+                print("la cámara volvió a entregar cuadros", flush=True)
+                warned = False
+            t_ok = now
             n_grab += 1
+            n_window += 1
             state = cam.get_position(pose, sl.REFERENCE_FRAME.WORLD)
             if state != last_state:
                 print(f"seguimiento: {state}", flush=True)
                 last_state = state
-            if state != sl.POSITIONAL_TRACKING_STATE.OK:
-                continue        # sin pose confiable (o aún sin relocalizar en el mapa del primer recorrido)
-            x, y, z = (float(v) for v in pose.get_translation(sl.Translation()).get())
-            if writer.far_enough(x, y):
-                cam.retrieve_image(image, sl.VIEW.LEFT)
-                t_ns = cam.get_timestamp(sl.TIME_REFERENCE.IMAGE).get_nanoseconds()
-                writer.save(bgra_to_rgb(image.get_data()), x, y, z, t_ns)
-            if time.time() - t_log > 10:
-                print(f"{writer.count} imágenes, posición ({x:.1f}, {y:.1f}) m, {n_grab} cuadros leídos", flush=True)
-                t_log = time.time()
+            tracking = state == sl.POSITIONAL_TRACKING_STATE.OK
+            rgb = None
+            if tracking:
+                x, y, z = (float(v) for v in pose.get_translation(sl.Translation()).get())
+                if writer.far_enough(x, y):
+                    cam.retrieve_image(image, sl.VIEW.LEFT)
+                    rgb = bgra_to_rgb(image.get_data())
+                    t_ns = cam.get_timestamp(sl.TIME_REFERENCE.IMAGE).get_nanoseconds()
+                    writer.save(rgb, x, y, z, t_ns)
+                    t_saved = now
+            # si no hay pose (o aún sin relocalizar en el mapa del primer recorrido) no se guarda nada
+            if now - t_log >= 5:
+                fps = n_window / (now - t_log)
+                pos = f"({x:.1f}, {y:.1f}) m" if x is not None else "sin posición"
+                print(f"{writer.count} imágenes, {pos}, {fps:.1f} cuadros/s, seguimiento {state}", flush=True)
+                t_log, n_window = now, 0
+            if view and now - t_view >= 0.5:
+                if rgb is None:
+                    cam.retrieve_image(image, sl.VIEW.LEFT)
+                    rgb = bgra_to_rgb(image.get_data())
+                ago = f"última hace {now - t_saved:.0f} s" if t_saved else "ninguna todavía"
+                pos = f"posición ({x:.1f}, {y:.1f}) m" if x is not None else "sin posición"
+                view.update(rgb, titular=("GRABANDO" if tracking else f"SIN POSICIÓN: {state}"),
+                            color=("lime" if tracking else "orange"),
+                            detalle=f"{args.split}: {writer.count} imágenes ({ago}), {pos}")
+                t_view = now
     finally:
+        if view:
+            view.close()
         if stop_file.exists():
             stop_file.unlink()
         # Al desactivar el seguimiento con una ruta se guarda el mapa de áreas.
@@ -221,6 +333,8 @@ def main(argv=None):
     ap.add_argument("--fps", type=int, default=15)
     ap.add_argument("--area-in", type=Path, help="mapa de áreas del primer recorrido (segundo recorrido)")
     ap.add_argument("--area-out", type=Path, help="dónde guardar el mapa de áreas (primer recorrido)")
+    ap.add_argument("--vista", type=int, default=0, metavar="PUERTO",
+                    help="sirve una página con la imagen en vivo en este puerto (0 = no)")
     args = ap.parse_args(argv)
     if not args.probar and not args.split:
         ap.error("falta --split db o --split query (o --probar)")

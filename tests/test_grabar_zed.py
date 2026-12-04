@@ -1,6 +1,7 @@
 """Test de scripts/grabar_zed.py con un pyzed simulado (el SDK de la ZED solo existe en la Jetson)."""
 import csv
 import importlib.util
+import json
 import os
 import signal
 import types
@@ -103,7 +104,7 @@ def fake_sl(n_frames=40, searching=3, step=0.5):
 
 def args_for(tmp_path, **kw):
     a = dict(out=tmp_path / "ruta", split="db", min_dist=2.0, resolution="HD1200", fps=15,
-             area_in=None, area_out=tmp_path / "ruta" / "zona.area")
+             area_in=None, area_out=tmp_path / "ruta" / "zona.area", vista=0)
     a.update(kw)
     return types.SimpleNamespace(**a)
 
@@ -191,3 +192,53 @@ def test_se_detiene_con_el_archivo_parar(tmp_path):
     finally:
         signal.signal(signal.SIGINT, old)
     assert n == 6 and not (out / "PARAR").exists()             # cuadros 1..21: x = 0.5, 2.5, ..., 10.5
+
+
+
+def test_vista_en_vivo_sirve_imagen_y_estado(tmp_path):
+    import urllib.request
+    view = grabar_zed.LiveView(0)                                # puerto libre cualquiera
+    try:
+        rgb = np.random.default_rng(1).integers(0, 256, (1200, 1920, 3), dtype=np.uint8)
+        view.update(rgb, titular="GRABANDO", color="lime", detalle="db: 3 imágenes")
+        base = f"http://127.0.0.1:{view.port}"
+        html = urllib.request.urlopen(base + "/").read().decode()
+        assert "GRABANDO" in html and "db: 3 imágenes" in html and 'http-equiv="refresh"' in html
+        png = urllib.request.urlopen(base + "/vista.png").read()
+        img = cv2.imdecode(np.frombuffer(png, np.uint8), cv2.IMREAD_COLOR)
+        assert img.shape == (300, 480, 3) and np.array_equal(img[:, :, ::-1], rgb[::4, ::4])
+        assert json.loads(urllib.request.urlopen(base + "/estado").read())["titular"] == "GRABANDO"
+    finally:
+        view.close()
+
+
+def test_grabacion_con_vista_y_aviso_sin_cuadros(tmp_path, capsys, monkeypatch):
+    sl, _ = fake_sl(n_frames=10 ** 6, searching=2)
+    grab = sl.Camera.grab
+    clock = {"t": 1000.0}
+    monkeypatch.setattr(grabar_zed.time, "time", lambda: clock["t"])
+    monkeypatch.setattr(grabar_zed.time, "sleep", lambda s: None)
+
+    def grab_falla_un_rato(self, rt):
+        clock["t"] += 0.1
+        if 10 <= self.i < 13 and not getattr(self, "fallas", 0) >= 40:   # 40 lecturas fallidas = 4 s sin cuadros
+            self.fallas = getattr(self, "fallas", 0) + 1
+            return sl.ERROR_CODE.FAILURE
+        if self.i == 30:
+            (tmp_path / "ruta" / "PARAR").touch()
+        return grab(self, rt)
+
+    sl.Camera.grab = grab_falla_un_rato
+    old = signal.getsignal(signal.SIGINT)
+    try:
+        import socket
+        with socket.socket() as sock:                            # un puerto libre para la vista
+            sock.bind(("127.0.0.1", 0))
+            port = sock.getsockname()[1]
+        grabar_zed.record(sl, args_for(tmp_path, vista=port))
+    finally:
+        signal.signal(signal.SIGINT, old)
+    out = capsys.readouterr().out
+    assert f"vista en vivo en el puerto {port}" in out
+    assert "AVISO: la cámara no entrega cuadros" in out and "volvió a entregar cuadros" in out
+    assert "cuadros/s" in out and "seguimiento" in out
