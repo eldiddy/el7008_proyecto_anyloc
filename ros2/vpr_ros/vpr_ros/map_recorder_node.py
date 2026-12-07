@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import math
 import os
+import signal
 
 import rclpy
 from nav_msgs.msg import Odometry
@@ -98,6 +99,9 @@ def main():
     except (KeyboardInterrupt, ExternalShutdownException):
         pass
     finally:
+        # ros2 launch reenvía un segundo SIGINT al cerrar; sin esto interrumpe el cierre
+        # con un KeyboardInterrupt a mitad de destroy_node.
+        signal.signal(signal.SIGINT, signal.SIG_IGN)
         node.writer.close()
         print(f"{node.writer.count} cuadros guardados en {node.out_dir}", flush=True)
         node.destroy_node()

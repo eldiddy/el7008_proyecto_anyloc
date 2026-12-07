@@ -39,8 +39,10 @@ Los parámetros están comentados en `vpr_ros/config/place_recognition.yaml`. Lo
 
 ## PC del AMTC: simulación
 
-Necesita ROS 2 Jazzy en `/opt/ros/jazzy`. El script no usa sudo. Si falta un paquete, imprime la línea de
-`apt` para instalarlo y se detiene.
+Con ROS 2 Jazzy en `/opt/ros/jazzy`, el script lo usa y no corre sudo: si falta un paquete, imprime la línea
+de `apt` para instalarlo y se detiene. Sin `/opt/ros/jazzy`, `CONDA=1 bash ros2/setup_ws.sh` instala ROS 2 y
+Gazebo Harmonic desde RoboStack dentro de `~/vpr_ws/.conda` (unos 8 GB, sin sudo). Esa variante es la que se
+probó completa, con `demo_sim.sh campus` de principio a fin.
 
 ```bash
 cd ~/anyloc-desde-cero

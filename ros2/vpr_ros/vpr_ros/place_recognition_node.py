@@ -21,6 +21,7 @@ nueva. Parámetros en config/place_recognition.yaml.
 from __future__ import annotations
 
 import json
+import signal
 
 import rclpy
 from geometry_msgs.msg import PointStamped
@@ -123,6 +124,9 @@ def main():
     except (KeyboardInterrupt, ExternalShutdownException):
         pass
     finally:
+        # ros2 launch reenvía un segundo SIGINT al cerrar; sin esto interrumpe el cierre
+        # con un KeyboardInterrupt a mitad de destroy_node.
+        signal.signal(signal.SIGINT, signal.SIG_IGN)
         node.destroy_node()
         rclpy.try_shutdown()
 

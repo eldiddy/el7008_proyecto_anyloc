@@ -13,6 +13,7 @@ import bisect
 import csv
 import json
 import math
+import signal
 
 import numpy as np
 import rclpy
@@ -83,6 +84,9 @@ def main():
     except (KeyboardInterrupt, ExternalShutdownException):
         pass
     finally:
+        # ros2 launch reenvía un segundo SIGINT al cerrar; sin esto interrumpe el cierre
+        # con un KeyboardInterrupt a mitad de destroy_node.
+        signal.signal(signal.SIGINT, signal.SIG_IGN)
         print(node.summary(), flush=True)
         node.file.close()
         node.destroy_node()
