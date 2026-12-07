@@ -42,10 +42,12 @@ Parte 2 (baselines clásicos y re-ranking), en este orden:
 | `vpr/rerank.py` | Calces, RANSAC por semejanza de la Tarea 2, matriz fundamental y reordenamiento del top-10 (E11) |
 | `vpr/viz.py` | Figuras de candidatos antes y después, y líneas de inliers |
 | `vpr/localizer.py` | Mapa de una ruta y localización de una imagen en memoria (lo que usa el nodo de ROS 2) |
+| `vpr/demo.py` | Demo en el notebook: pide la imagen a la Jetson (o la toma de un recorrido grabado) y la muestra ubicada en el mapa |
+| `scripts/grabar_zed.py`, `scripts/armar_ruta.py` | Grabación de recorridos y captura para la demo con la ZED en `zed_dev`, y alineación de dos recorridos |
 | `ros2/vpr_ros/` | Paquete de ROS 2: grabador de rutas, nodo de localización y `build_map` (ver `ros2/README.md`) |
 | `ros2/anyloc_sim/` | Gazebo con el Panther y la ZED X, para probar todo sin el robot |
 
-Los tests siguen el mismo orden (`tests/test_data.py`, `test_backbone.py`, ...). Los de la parte 2 están en `tests/test_parte2.py`, `test_localizer.py` y `test_ros_nodes.py` (este último prueba los nodos con un ROS simulado en `tests/ros_stubs.py`).
+Los tests siguen el mismo orden (`tests/test_data.py`, `test_backbone.py`, ...). Los de la parte 2 están en `tests/test_parte2.py`, `test_localizer.py`, `test_demo.py` y `test_ros_nodes.py` (este último prueba los nodos con un ROS simulado en `tests/ros_stubs.py`).
 
 ## Instalación
 
@@ -142,6 +144,12 @@ El descriptor global ordena la base por parecido general y la verificación geom
 `results/rerank.csv` trae, por dataset, ranking, verificación y umbral, el Recall antes y después, la mediana de inliers del primer candidato del descriptor global y el tiempo por consulta en un núcleo.
 
 El umbral `min_inliers` (en la config de E11, `[0, 15]`) hace que un candidato con menos inliers cuente como 0, así que si ningún candidato lo alcanza queda el orden del descriptor global. Hace falta porque en Gardens, de día contra noche, SIFT casi no calza (el lugar correcto tiene ~3 inliers) y reordenar por ese ruido baja el R@1 de AnyLoc de 98 a 78. Además la matriz fundamental se ajusta con 7 u 8 calces cualesquiera, así que con pocos calces siempre da ~8 inliers. El nodo tiene el mismo umbral en `rerank_min_inliers` y `vpr.localizer eval` en `--min-inliers`.
+
+## Demo en vivo
+
+La Jetson del Panther no tiene torch y no se le puede instalar nada, así que la demo reparte el trabajo. En la Jetson, dentro de `zed_dev`, `scripts/grabar_zed.py --servir 8765` deja la ZED abierta y entrega la imagen izquierda en resolución completa en `/captura.png`, sin profundidad ni seguimiento. En el notebook, conectado a la red del Panther, `python -m vpr.demo` pide una imagen en cada captura, la ubica con `Localizer` (DINOv2 en la CPU si no hay GPU) y muestra en `localhost:8800` la consulta, los candidatos con sus inliers, las líneas de los calces y el recorrido 1 con el lugar elegido. Para ensayar sin robot, `--consultas` toma las imágenes de otro recorrido armado con `armar_ruta.py`, que el mapa no conoce porque solo tiene las del recorrido 1, y como trae la posición alineada también muestra la distancia al lugar real. Cada captura se guarda con su figura y una fila en `capturas.csv`.
+
+DINOv2 ViT-g hasta la capa 31 tarda en una CPU de 4 núcleos (Xeon a 2.3 GHz) unos 22 s por imagen a 600x960 y unos 5 s a 322x518, así que para la CPU conviene un mapa a menor resolución. El tiempo real del equipo se imprime al partir la demo.
 
 ## ROS 2 y simulación
 

@@ -26,10 +26,17 @@ la cámara deja de entregar cuadros. Con --vista PUERTO además sirve una págin
 que se abre desde el navegador (por ejemplo el celular conectado a la red del
 Panther) con la imagen de la cámara cada medio segundo y ese mismo estado.
 
+Para la demo, --servir PUERTO no graba nada: deja la cámara abierta y entrega
+la imagen izquierda en resolución completa a quien pida /captura.png (el
+notebook con `python -m vpr.demo --jetson http://<ip>:PUERTO`). La misma
+página de la vista en vivo queda en ese puerto. Como no usa la posición, abre
+la cámara sin profundidad ni seguimiento, lo más liviano para la Jetson.
+
 Uso (dentro del contenedor):
     python3 grabar_zed.py --probar --out /tmp/prueba_zed
     python3 grabar_zed.py --out rutas/campus --split db --area-out rutas/campus/zona.area --vista 8765
     python3 grabar_zed.py --out rutas/campus --split query --area-in rutas/campus/zona.area --vista 8765
+    python3 grabar_zed.py --out /tmp/demo --servir 8765
 Se termina con Ctrl+C, con SIGINT o creando el archivo <out>/PARAR (sirve cuando corre
 en segundo plano con docker exec -d: `docker exec zed_dev touch <out>/PARAR`).
 Lo grabado hasta ahí queda usable.
@@ -51,8 +58,9 @@ from pathlib import Path
 
 import numpy as np
 
-VERSION = "grabar_zed 4-dic-2026b"
+VERSION = "grabar_zed 7-dic-2026"
 NO_FRAMES_S = 2.0       # segundos sin cuadros antes de avisar
+CAPTURE_TIMEOUT_S = 10  # espera máxima de un pedido de /captura.png
 AREA_TIMEOUT_S = 300    # espera máxima a que el SDK termine de escribir el mapa de áreas
 DEPTH_MODES = ("NEURAL_LIGHT", "NEURAL", "PERFORMANCE")   # el seguimiento necesita profundidad; el primero que exista
 
@@ -131,19 +139,36 @@ img{{width:100%;max-width:960px}}b{{font-size:1.4em;color:{color}}}</style></hea
 
 
 class LiveView:
-    """Página con la última imagen de la cámara y el estado de la grabación (solo biblioteca estándar)."""
+    """Página con la última imagen de la cámara y el estado de la grabación (solo biblioteca estándar).
 
-    def __init__(self, port: int):
+    Con capture=True también responde /captura.png con un cuadro nuevo en
+    resolución completa. El pedido llega en un hilo del servidor, pero solo el
+    ciclo principal toca la cámara: el hilo levanta `want`, el ciclo ve la
+    marca después del siguiente grab, deja el PNG con deliver() y el hilo lo
+    devuelve. Así el SDK nunca se usa desde dos hilos a la vez.
+    """
+
+    def __init__(self, port: int, capture: bool = False):
         self.lock = threading.Lock()
         self.png = b""
         self.status = {"titular": "abriendo la cámara", "color": "orange", "detalle": ""}
+        self.capture = capture
+        self.capture_lock = threading.Lock()      # una captura a la vez
+        self.want, self.got = threading.Event(), threading.Event()
+        self.capture_png = b""
+        self.capture_timeout = CAPTURE_TIMEOUT_S
         view = self
 
         class Handler(BaseHTTPRequestHandler):
             def do_GET(self):
                 with view.lock:
                     png, st = view.png, dict(view.status)
-                if self.path.startswith("/vista.png"):
+                if self.path.startswith("/captura.png") and view.capture:
+                    body, kind = view.request_capture(), "image/png"
+                    if body is None:
+                        self.send_error(503, "la cámara no entregó un cuadro a tiempo")
+                        return
+                elif self.path.startswith("/vista.png"):
                     body, kind = png, "image/png"
                 elif self.path.startswith("/estado"):
                     body, kind = json.dumps(st).encode(), "application/json"
@@ -168,6 +193,21 @@ class LiveView:
                              "Revisar con: ps aux | grep [g]rabar_zed") from e
         self.port = self.server.server_address[1]
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
+
+    def request_capture(self) -> bytes | None:
+        """Pide un cuadro nuevo al ciclo principal y espera el PNG (None si no llega a tiempo)."""
+        with self.capture_lock:
+            self.got.clear()
+            self.want.set()
+            ok = self.got.wait(self.capture_timeout)
+            self.want.clear()
+            return self.capture_png if ok else None
+
+    def deliver(self, rgb: np.ndarray):
+        """Lo llama el ciclo principal cuando `want` está levantada: entrega el cuadro completo."""
+        self.capture_png = png_bytes(rgb, level=1)
+        self.want.clear()
+        self.got.set()
 
     def update(self, rgb: np.ndarray | None = None, **status):
         # 1920x1200 -> 480x300 y compresión rápida, fuera del candado
@@ -201,18 +241,24 @@ def check_outputs(args):
             f.unlink()
 
 
-def open_camera(sl, args):
+def open_camera(sl, args, tracking: bool = True):
+    """Abre la ZED. Sin seguimiento (modo --servir) tampoco calcula profundidad."""
     init = sl.InitParameters()
     init.camera_resolution = getattr(sl.RESOLUTION, args.resolution)
     init.camera_fps = args.fps
     init.coordinate_units = sl.UNIT.METER
     # Igual que ROS: x adelante, y a la izquierda, z arriba. Así (x, y) es el plano del suelo.
     init.coordinate_system = sl.COORDINATE_SYSTEM.RIGHT_HANDED_Z_UP_X_FWD
-    init.depth_mode = next(getattr(sl.DEPTH_MODE, m) for m in DEPTH_MODES if hasattr(sl.DEPTH_MODE, m))
+    if tracking:
+        init.depth_mode = next(getattr(sl.DEPTH_MODE, m) for m in DEPTH_MODES if hasattr(sl.DEPTH_MODE, m))
+    else:
+        init.depth_mode = sl.DEPTH_MODE.NONE
     cam = sl.Camera()
     err = cam.open(init)
     if err != sl.ERROR_CODE.SUCCESS:
         raise RuntimeError(f"no se pudo abrir la ZED: {err} (¿otro proceso la tiene tomada?)")
+    if not tracking:
+        return cam
     track = sl.PositionalTrackingParameters()
     track.enable_area_memory = True
     if args.area_in:
@@ -245,8 +291,9 @@ def save_area(sl, cam, path, timeout=AREA_TIMEOUT_S) -> bool:
     return ok
 
 
-def close_camera(sl, cam, image):
-    cam.disable_positional_tracking()
+def close_camera(sl, cam, image, tracking: bool = True):
+    if tracking:
+        cam.disable_positional_tracking()
     image.free(sl.MEM.CPU)
     cam.close()
 
@@ -356,6 +403,72 @@ def record(sl, args) -> int:
     return writer.count
 
 
+def serve(sl, args) -> int:
+    """Modo demo: cámara abierta y un cuadro completo en /captura.png cada vez que lo piden.
+
+    No guarda nada en el disco. Termina con Ctrl+C, SIGINT o <out>/PARAR.
+    Devuelve cuántas capturas entregó.
+    """
+    stop_file = Path(args.out) / "PARAR"
+    Path(args.out).mkdir(parents=True, exist_ok=True)       # para poder hacer touch <out>/PARAR
+    if stop_file.exists():
+        stop_file.unlink()
+    view = LiveView(args.servir, capture=True)
+    try:
+        cam = open_camera(sl, args, tracking=False)
+    except Exception:
+        view.close()
+        raise
+    stop = {"now": False}
+    signal.signal(signal.SIGINT, lambda *_: stop.update(now=True))
+    signal.signal(signal.SIGTERM, lambda *_: stop.update(now=True))
+    image, runtime = sl.Mat(), sl.RuntimeParameters()
+    n_caps, n_window, warned = 0, 0, False
+    t_log = t_view = t_ok = time.time()
+    fps = 0.0
+    print(f"{VERSION}: demo, capturas en http://<ip de la jetson>:{view.port}/captura.png "
+          f"(Ctrl+C o touch {stop_file} para terminar)", flush=True)
+    try:
+        while not stop["now"] and not stop_file.exists():
+            now = time.time()
+            if cam.grab(runtime) != sl.ERROR_CODE.SUCCESS:
+                if now - t_ok > NO_FRAMES_S and not warned:
+                    print(f"AVISO: la cámara no entrega cuadros hace {now - t_ok:.0f} s", flush=True)
+                    warned = True
+                    view.update(titular="SIN CUADROS DE LA CÁMARA", color="red")
+                time.sleep(0.01)
+                continue
+            if warned:
+                print("la cámara volvió a entregar cuadros", flush=True)
+                warned = False
+            t_ok = now
+            n_window += 1
+            rgb = None
+            if view.want.is_set():
+                cam.retrieve_image(image, sl.VIEW.LEFT)
+                rgb = bgra_to_rgb(image.get_data())
+                view.deliver(rgb)
+                n_caps += 1
+                print(f"captura {n_caps} entregada ({rgb.shape[1]}x{rgb.shape[0]})", flush=True)
+            if now - t_log >= 5:
+                fps = n_window / (now - t_log)
+                t_log, n_window = now, 0
+            if now - t_view >= 0.5:
+                if rgb is None:
+                    cam.retrieve_image(image, sl.VIEW.LEFT)
+                    rgb = bgra_to_rgb(image.get_data())
+                view.update(rgb, titular="DEMO: LISTA PARA CAPTURAR", color="lime",
+                            detalle=f"{n_caps} capturas entregadas, {fps:.1f} cuadros/s")
+                t_view = now
+    finally:
+        view.close()
+        if stop_file.exists():
+            stop_file.unlink()
+        close_camera(sl, cam, image, tracking=False)
+    print(f"listo: {n_caps} capturas entregadas, cámara cerrada", flush=True)
+    return n_caps
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description="Graba una ruta con la ZED X y su odometría, sin ROS")
     ap.add_argument("--out", required=True, type=Path, help="carpeta de la ruta, p. ej. rutas/campus")
@@ -368,14 +481,21 @@ def main(argv=None):
     ap.add_argument("--area-out", type=Path, help="dónde guardar el mapa de áreas (primer recorrido)")
     ap.add_argument("--vista", type=int, default=0, metavar="PUERTO",
                     help="sirve una página con la imagen en vivo en este puerto (0 = no)")
+    ap.add_argument("--servir", type=int, default=0, metavar="PUERTO",
+                    help="demo: no graba, entrega cuadros completos en /captura.png en este puerto")
     args = ap.parse_args(argv)
-    if not args.probar and not args.split:
-        ap.error("falta --split db o --split query (o --probar)")
+    if sum([bool(args.split), args.probar, bool(args.servir)]) != 1:
+        ap.error("elegir una sola cosa: --split db, --split query, --probar o --servir PUERTO")
     for k in ("out", "area_in", "area_out"):
         if getattr(args, k):
             setattr(args, k, getattr(args, k).expanduser())
     import pyzed.sl as sl
-    probe(sl, args) if args.probar else record(sl, args)
+    if args.probar:
+        probe(sl, args)
+    elif args.servir:
+        serve(sl, args)
+    else:
+        record(sl, args)
 
 
 if __name__ == "__main__":

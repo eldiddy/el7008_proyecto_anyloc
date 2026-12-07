@@ -262,3 +262,83 @@ def test_grabacion_con_vista_y_aviso_sin_cuadros(tmp_path, capsys, monkeypatch):
     assert f"vista en vivo en el puerto {port}" in out
     assert "AVISO: la cámara no entrega cuadros" in out and "volvió a entregar cuadros" in out
     assert "cuadros/s" in out and "seguimiento" in out
+
+
+def free_port():
+    import socket
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        return sock.getsockname()[1]
+
+
+def test_servir_entrega_cuadros_completos_sin_seguimiento(tmp_path):
+    """Modo demo: cada pedido de /captura.png trae un cuadro nuevo; PARAR cierra la cámara."""
+    import threading
+    import time
+    import urllib.request
+    sl, calls = fake_sl(n_frames=10 ** 6)
+    sl.DEPTH_MODE = Enum("DEPTH_MODE", "NEURAL NONE")
+    grab = sl.Camera.grab
+
+    def grab_lento(self, rt):                                    # ~200 cuadros/s, sin ocupar la CPU
+        time.sleep(0.005)
+        return grab(self, rt)
+
+    sl.Camera.grab = grab_lento
+    port = free_port()
+    out = tmp_path / "demo"
+    out.mkdir()
+    base = f"http://127.0.0.1:{port}"
+    got = {}
+
+    def cliente():                                               # lo que haría el notebook
+        try:
+            for _ in range(200):
+                try:
+                    estado = json.loads(urllib.request.urlopen(base + "/estado", timeout=1).read())
+                    if estado["titular"].startswith("DEMO"):
+                        break
+                except OSError:
+                    pass
+                time.sleep(0.02)
+            got["imgs"] = []
+            for _ in range(2):
+                png = urllib.request.urlopen(base + "/captura.png", timeout=5).read()
+                got["imgs"].append(cv2.imdecode(np.frombuffer(png, np.uint8), cv2.IMREAD_COLOR))
+        finally:
+            (out / "PARAR").touch()
+
+    th = threading.Thread(target=cliente)
+    th.start()
+    old = signal.getsignal(signal.SIGINT)
+    try:                                                         # signal.signal solo funciona en el hilo principal
+        n = grabar_zed.serve(sl, args_for(tmp_path, out=out, split=None, area_out=None, servir=port))
+    finally:
+        signal.signal(signal.SIGINT, old)
+        th.join(10)
+    a, b = got["imgs"]
+    assert n == 2 and a.shape == (12, 16, 3) and a[0, 0, 2] == 200      # resolución completa, R = 200
+    assert b[0, 0, 0] > a[0, 0, 0]                                       # B = número de cuadro: es uno nuevo
+    assert calls["init"].depth_mode == sl.DEPTH_MODE.NONE and "track" not in calls
+    assert "tracking_off" not in calls and "mat_freed" in calls and "closed" in calls
+    assert not (out / "PARAR").exists() and not list(out.iterdir())     # no guarda nada
+
+
+def test_captura_sin_camara_responde_503():
+    import urllib.error
+    import urllib.request
+    view = grabar_zed.LiveView(0, capture=True)
+    view.capture_timeout = 0.05                                  # nadie llama a deliver()
+    try:
+        assert view.request_capture() is None
+        with pytest.raises(urllib.error.HTTPError) as e:
+            urllib.request.urlopen(f"http://127.0.0.1:{view.port}/captura.png", timeout=5)
+        assert e.value.code == 503
+    finally:
+        view.close()
+
+
+def test_main_pide_un_solo_modo(capsys):
+    with pytest.raises(SystemExit):
+        grabar_zed.main(["--out", "/tmp/x", "--split", "db", "--servir", "8766"])
+    assert "elegir una sola cosa" in capsys.readouterr().err

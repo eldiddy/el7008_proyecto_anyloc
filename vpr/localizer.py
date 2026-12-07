@@ -297,8 +297,13 @@ class Localizer:
         return Localization(cands, {k: round(v, 1) for k, v in ms.items()}, self.method, self.verifier,
                             matches[order[0]])
 
-    def debug_image(self, rgb: np.ndarray, loc: Localization, n_show: int = 5, h: int = 160) -> np.ndarray:
-        """Imagen BGR con la consulta, los primeros candidatos y las líneas de inliers del mejor."""
+    def debug_image(self, rgb: np.ndarray, loc: Localization, n_show: int = 5, h: int = 160,
+                    ok: list[bool] | None = None) -> np.ndarray:
+        """Imagen BGR con la consulta, los primeros candidatos y las líneas de inliers del mejor.
+
+        ok marca cada candidato como correcto (marco verde) o no (rojo) cuando se
+        conoce la posición real de la consulta; sin ok los marcos van en gris.
+        """
         import cv2
         from .viz import candidates_row, matches_panel, vstack
         q = load_gray(rgb, self.resize)
@@ -307,7 +312,8 @@ class Localizer:
             img = cv2.imread(str(self.db_path(c["db_index"])), cv2.IMREAD_GRAYSCALE)
             imgs.append(img if img is not None else np.full_like(q, 60))
             texts.append(f"#{c['rank']} ({c['rank_before']})  {c['inliers']} inl")
-        rows = [candidates_row(q, imgs, texts, [None] * len(imgs), h=h, title=f"{self.method} + {self.verifier}")]
+        ok = list(ok[:len(imgs)]) if ok is not None else [None] * len(imgs)
+        rows = [candidates_row(q, imgs, texts, ok, h=h, title=f"{self.method} + {self.verifier}")]
         if loc.best_matches_xy is not None and self.db_path(loc.best["db_index"]).exists():
             db = load_gray(str(self.db_path(loc.best["db_index"])), self.resize)
             rows.append(matches_panel(q, db, *loc.best_matches_xy, h=h + 80))
