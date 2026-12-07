@@ -149,7 +149,7 @@ El umbral `min_inliers` (en la config de E11, `[0, 15]`) hace que un candidato c
 
 La Jetson del Panther no tiene torch y no se le puede instalar nada, así que la demo reparte el trabajo. En la Jetson, dentro de `zed_dev`, `scripts/grabar_zed.py --servir 8765` deja la ZED abierta y entrega la imagen izquierda en resolución completa en `/captura.png`, sin profundidad ni seguimiento. En el notebook, conectado a la red del Panther, `python -m vpr.demo` pide una imagen en cada captura, la ubica con `Localizer` (DINOv2 en la CPU si no hay GPU) y muestra en `localhost:8800` la consulta, los candidatos con sus inliers, las líneas de los calces y el recorrido 1 con el lugar elegido. Para ensayar sin robot, `--consultas` toma las imágenes de otro recorrido armado con `armar_ruta.py`, que el mapa no conoce porque solo tiene las del recorrido 1, y como trae la posición alineada también muestra la distancia al lugar real. Cada captura se guarda con su figura y una fila en `capturas.csv`.
 
-DINOv2 ViT-g hasta la capa 31 tarda en una CPU de 4 núcleos (Xeon a 2.3 GHz) unos 22 s por imagen a 600x960 y unos 5 s a 322x518, así que para la CPU conviene un mapa a menor resolución. El tiempo real del equipo se imprime al partir la demo.
+DINOv2 ViT-g hasta la capa 31 tarda en una CPU de 4 núcleos (Xeon a 2.3 GHz) unos 22 s por imagen a 600x960 y unos 5 s a 322x518, así que para la CPU conviene un mapa a menor resolución (a 360x576 fueron 6.2 s). El tiempo real del equipo se imprime al partir la demo. Los comandos para armar los mapas, preparar el notebook, grabar otro recorrido y correr la demo están en `docs/demo.md`.
 
 ## ROS 2 y simulación
 
