@@ -5,6 +5,7 @@ third_party/
 data/
 cache/
 logs/
+demo_capturas/
 results/*.csv
 results/*.md
 !results/.gitkeep
