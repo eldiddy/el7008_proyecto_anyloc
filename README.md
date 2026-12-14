@@ -52,9 +52,11 @@ Los tests siguen el mismo orden (`tests/test_data.py`, `test_backbone.py`, ...).
 ## Instalación
 
 ```bash
+git clone https://github.com/eldiddy/el7008_proyecto_anyloc anyloc-desde-cero   # las guías usan ~/anyloc-desde-cero
+cd anyloc-desde-cero
 bash scripts/setup_env.sh          # venv en ~/venvs/anyloc, dependencias, DINOv2 y XFeat en commits fijados
 source ~/venvs/anyloc/bin/activate
-python -m pytest -q tests          # ~77 tests en CPU, sin descargar pesos
+python -m pytest -q tests          # 99 tests en CPU (2 se omiten sin ROS), sin descargar pesos
 ```
 
 Si la terminal tiene ROS cargado (`source /opt/ros/jazzy/setup.bash` en el `.bashrc`), pytest intenta cargar los plugins de ROS y falla con `No module named 'lark'`. En ese caso se corre `PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 python -m pytest -q tests`.
