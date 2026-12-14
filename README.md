@@ -95,6 +95,7 @@ Si falta 17 Places, los experimentos usan el vocabulario de cada mapa (solo su b
 | E10 | `configs/e10_baselines.yaml` | Baselines BoVW-SIFT (1024 palabras) y VLAD-SIFT (K=64), en CPU |
 | E11 | `configs/e11_rerank.yaml` | Re-ranking del top-10 con tres verificaciones (SIFT y semejanza, SIFT y fundamental, XFeat y fundamental) |
 | E12 | `configs/e12_panther.yaml` | Configuraciones de DINOv2 candidatas para el Panther (bloques 31 y 35, K=32 y 128, más CLS), guardando su top-10 |
+| E13 | `configs/e13_campus.yaml` | Ruta propia del campus: bloques 27, 31 y 35, K = 32, 64 y 128, VLAD y CLS a 600x960 (E10 y E11 se corren sobre ella con `--set datasets=[campus]`) |
 | | `configs/prueba_cpu.yaml` | Prueba de humo en CPU con ViT-S, solo Gardens |
 
 Para correr:
