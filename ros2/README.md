@@ -63,7 +63,7 @@ La Jetson es una AGX Orin con L4T R39.2 (línea JetPack 7), Ubuntu 24.04 y CUDA 
 ROS 2 Jazzy, igual que el PC del AMTC.
 
 1. **Código y pesos.** Desde el PC del AMTC se copian el repo y los pesos de DINOv2 (ViT-g pesa ~4.2 GiB) para
-   no bajarlos de nuevo.
+   no bajarlos de nuevo. `<USUARIO_JETSON>` e `<IP_JETSON>` son el usuario y la IP de la Jetson en la red del laboratorio.
 
    ```bash
    rsync -av --exclude data --exclude cache --exclude results ~/anyloc-desde-cero <USUARIO_JETSON>@<IP_JETSON>:~/

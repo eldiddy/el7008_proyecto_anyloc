@@ -2,6 +2,8 @@
 
 La Jetson solo entrega la imagen de la cámara (`grabar_zed.py --servir`, dentro de zed_dev). El Zenbook pide la imagen, la ubica con AnyLoc en la CPU y muestra en el navegador la consulta, los candidatos con sus inliers, las líneas de la verificación geométrica y el recorrido 1 con el lugar elegido. Durante la demo ninguno de los dos necesita internet, solo la red del Panther.
 
+Los datos de la red del laboratorio van como marcadores: `<IP_PC_AMTC>`, `<USUARIO_PC>` y `<HOST_PC>` para el PC del AMTC, `<IP_JETSON>`, `<USUARIO_JETSON>` y `<HOST_JETSON>` para la Jetson del Panther, y `<HUELLA_SSH_JETSON>` para la huella de su clave SSH. Hay que reemplazarlos por los valores reales antes de copiar los comandos.
+
 Cada bloque dice dónde va:
 
 - **PC del AMTC**: el prompt dice `<USUARIO_PC>@<HOST_PC>`.
