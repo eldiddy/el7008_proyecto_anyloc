@@ -1,10 +1,10 @@
 """Demo de localización en vivo, con el cálculo en el notebook.
 
-La ZED está en la Jetson del Panther, donde no se puede instalar torch. Ahí
-corre scripts/grabar_zed.py --servir, que entrega la imagen de la cámara por
-la red. El notebook, conectado a la red del Panther, pide una imagen cada vez
-que se captura, la ubica con vpr.localizer.Localizer (DINOv2 en la CPU si no
-hay GPU) y muestra en el navegador:
+La ZED está en la Jetson del Panther. Ahí corre scripts/grabar_zed.py
+--servir, que entrega la imagen de la cámara por la red. El notebook,
+conectado a la red del Panther, pide una imagen cada vez que se captura,
+la ubica con vpr.localizer.Localizer (DINOv2 en la CPU si no hay GPU) y
+muestra en el navegador:
 - la consulta y los primeros candidatos, con sus inliers,
 - las líneas de los calces con el mejor candidato (la verificación geométrica),
 - el recorrido 1 (el mapa) con el lugar elegido marcado.

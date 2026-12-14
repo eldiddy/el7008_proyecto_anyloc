@@ -1,9 +1,9 @@
 """Graba un recorrido con la ZED X directo con el SDK de Stereolabs, sin ROS.
 
 Es un solo archivo que solo necesita pyzed y numpy (más la biblioteca
-estándar), así que corre tal cual dentro del contenedor zed_dev de la Jetson,
-sin instalar nada. Deja la ruta en el formato de vpr.data.load_route, el
-mismo que vpr_ros/map_recorder, para usarla después con
+estándar), así que corre tal cual dentro del contenedor zed_dev de la Jetson.
+Deja la ruta en el formato de vpr.data.load_route, el mismo que
+vpr_ros/map_recorder, para usarla después con
 `python -m vpr.localizer build/eval` en el PC del AMTC:
 
     <out>/db/000000.png ...      una imagen izquierda (rectificada) cada --min-dist metros
