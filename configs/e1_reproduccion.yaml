@@ -1,7 +1,7 @@
 # E1. Reproducción de AnyLoc-VLAD-DINOv2 (Tabla III del paper) con el
 # protocolo oficial: Baidu a 480x640, Gardens a resolución nativa y
 # vocabulario armado con imágenes a 320x320 (decisión D4).
-# GeM y CLS salen en la misma pasada y son las filas de E7.
+# GeM y CLS salen en la misma pasada, como filas propias del CSV.
 name: e1_reproduccion
 datasets: [gardens, baidu]
 model: dinov2_vitg14

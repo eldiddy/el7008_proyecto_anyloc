@@ -1,14 +1,14 @@
 """Corre los baselines clásicos (BoVW-SIFT y VLAD-SIFT) y agrega sus filas al CSV.
 
 Uso:
-    python -m vpr.baselines configs/e10_baselines.yaml
-    python -m vpr.baselines configs/e10_baselines.yaml --set datasets=[gardens]
+    python -m vpr.baselines configs/e2_baselines.yaml
+    python -m vpr.baselines configs/e2_baselines.yaml --set datasets=[gardens]
 
 Etapas, para cada dataset:
 1. SIFT de base y consultas al mismo tamaño que usa AnyLoc (con caché, porque
    el re-ranking vuelve a usar estos puntos).
 2. Vocabulario con k-means esférico sobre RootSIFT de la base del mismo
-   dataset (vocabulario por mapa, igual que E1 a E4 sin 17 Places).
+   dataset (vocabulario por mapa, igual que AnyLoc sin 17 Places).
 3. Descriptor global de cada imagen, búsqueda, Recall@N y ranking top-10.
 Las filas tienen las mismas columnas que las de vpr/run.py, así que todo
 queda en una sola tabla.
@@ -36,7 +36,7 @@ from .run import append_csv, git_commit, log
 
 @dataclass
 class BaselineConfig:
-    name: str = "e10_baselines"
+    name: str = "e2_baselines"
     data_root: str = "data"
     datasets: list[str] = field(default_factory=lambda: ["gardens", "baidu"])
     eval_resize: dict[str, str] = field(default_factory=lambda: {"gardens": "native", "baidu": "480x640"})

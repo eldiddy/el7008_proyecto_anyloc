@@ -89,7 +89,7 @@ class FacetExtractor(nn.Module):
     devuelve un diccionario {FacetKey: tensor [B, P, D]}, con P = (H/14)(W/14)
     parches (sin el token CLS ni registros) y D la dimensión del modelo.
     Si need_cls es True también devuelve "cls": [B, D], el token CLS de la
-    salida final normalizada, que es el descriptor global de DINOv2 (E7).
+    salida final normalizada, que es el descriptor global de DINOv2 (fila CLS de E1).
     """
 
     def __init__(self, model: nn.Module, keys: list[FacetKey], need_cls: bool = False):

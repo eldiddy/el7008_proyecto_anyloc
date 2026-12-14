@@ -32,7 +32,7 @@ Hay dos modelos geométricos:
   fotos de un mismo lugar tomadas desde posiciones distintas.
 
 Uso:
-    python -m vpr.rerank configs/e11_rerank.yaml
+    python -m vpr.rerank configs/e4_rerank.yaml
 """
 from __future__ import annotations
 
@@ -219,7 +219,7 @@ def verify_pairs(pairs: Sequence[tuple[int, int]], q_feats, db_feats, verifier: 
 # --------------------------------------------------------------------------
 @dataclass
 class RerankConfig:
-    name: str = "e11_rerank"
+    name: str = "e4_rerank"
     data_root: str = "data"
     datasets: list[str] = field(default_factory=lambda: ["gardens", "baidu"])
     eval_resize: dict[str, str] = field(default_factory=lambda: {"gardens": "native", "baidu": "480x640"})

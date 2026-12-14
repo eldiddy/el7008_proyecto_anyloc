@@ -1,8 +1,8 @@
-# E9. Vocabulario por dominio (bases de Baidu, Gardens y 17 Places) contra
+# Opcional, no se corrió porque requiere 17 Places. Vocabulario por dominio (bases de Baidu, Gardens y 17 Places) contra
 # vocabulario por mapa (solo la base del dataset evaluado), como la
 # Tabla V del paper. fallback: error para que la variante "domain" no se
 # convierta en silencio en "map" si falta 17 Places.
-name: e9_vocab
+name: opcional_vocab_dominio
 datasets: [gardens, baidu]
 model: dinov2_vitg14
 layers: [31]

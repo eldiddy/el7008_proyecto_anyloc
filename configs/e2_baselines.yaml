@@ -1,7 +1,7 @@
-# E10. Baselines clásicos de la parte 2: BoVW y VLAD sobre RootSIFT.
+# E2. Baselines clásicos de la parte 2: BoVW y VLAD sobre RootSIFT.
 # Mismo tamaño de imagen que AnyLoc y vocabulario con la base de cada mapa.
-# Guarda el top-10 de cada consulta para el re-ranking (E11).
-name: e10_baselines
+# Guarda el top-10 de cada consulta para el re-ranking (E4).
+name: e2_baselines
 datasets: [gardens, baidu]
 eval_resize: {gardens: native, baidu: 480x640}
 max_kp: 2000

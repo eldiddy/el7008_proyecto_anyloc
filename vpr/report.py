@@ -28,7 +28,7 @@ COLS = ["dataset", "modelo", "agregacion", "capa", "faceta", "K", "vocabulario",
 
 
 def base_name(name: str) -> str:
-    """'e2_capas[layers=31]' -> 'e2_capas'."""
+    """'e5_capas[layers=31]' -> 'e5_capas'."""
     return name.split("[")[0]
 
 
@@ -58,7 +58,7 @@ RERANK_COLS = ["dataset", "ranking", "verificacion", "min_inliers", "R@1_antes",
 
 
 def rerank_tables(path: str) -> str:
-    """Tabla de E11: R@1 y R@5 antes y después de reordenar, una fila por ranking, verificación y umbral."""
+    """Tabla de E4: R@1 y R@5 antes y después de reordenar, una fila por ranking, verificación y umbral."""
     with open(path) as f:
         rows = list(csv.DictReader(f))
     latest = {}
@@ -76,7 +76,7 @@ def rerank_tables(path: str) -> str:
 def main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("csv")
-    ap.add_argument("--rerank", help="CSV de vpr.rerank (E11)")
+    ap.add_argument("--rerank", help="CSV de vpr.rerank (E4)")
     args = ap.parse_args(argv)
     with open(args.csv) as f:
         rows = list(csv.DictReader(f))
@@ -91,7 +91,7 @@ def main(argv=None):
     for exp in sorted(groups):
         g = sorted(groups[exp], key=lambda r: (r["dataset"], r["agregacion"], r["experimento"]))
         print(f"## {exp}\n")
-        if exp == "e1" or exp.startswith(("e1_", "e12_")):          # los que usan ViT-g como el paper
+        if exp == "e1" or exp.startswith(("e1_", "e3_")):          # los que usan ViT-g como el paper
             print("Comparación con la Tabla III del paper (R@1 y R@5, %):\n")
             print(comparison(g) + "\n")
         print(table(g, ["experimento"] + COLS) + "\n")

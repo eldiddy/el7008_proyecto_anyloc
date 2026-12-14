@@ -3,14 +3,14 @@
 # de una sesión de tmux. Se puede cerrar la terminal y la sesión gráfica
 # (con `loginctl enable-linger`, ver ros2/README.md).
 #
-#   datos -> tests -> bench -> E12 (GPU) y E10 (CPU) en paralelo -> E11 -> tablas
+#   datos -> tests -> bench -> E3 (GPU) y E2 (CPU) en paralelo -> E4 -> tablas
 #   -> demo de Gazebo (solo si ~/vpr_ws/env.sh existe, es decir, si ya se corrió ros2/setup_ws.sh)
 #   -> ~/parte2_resultados.tar.gz con results/, logs/ y ~/vpr_sim/results
 #
 # Uso (desde la raíz del repo):  bash scripts/parte2.sh
 # Avance:  cat logs/parte2_estado.txt    (una línea por paso, con su código de salida)
 #          tail -n 5 logs/<paso>_*.log
-# Si un paso falla se anota y se sigue con el siguiente. E11 usa los rankings que haya.
+# Si un paso falla se anota y se sigue con el siguiente. E4 usa los rankings que haya.
 # Mientras corre, el PC no se suspende por inactividad (systemd-inhibit).
 cd "$(dirname "$0")/.."
 REPO=$(pwd)
@@ -57,14 +57,14 @@ corre() {   # corre NOMBRE comando...: deja logs/NOMBRE_<fecha>.log y una línea
 paso "=== parte 2, commit $(git rev-parse --short HEAD 2> /dev/null || echo sin-git)"
 corre datos bash scripts/descargar_datos.sh
 corre tests env PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 python -m pytest -q tests
-corre bench python -m vpr.bench configs/e12_panther.yaml
-# E12 usa la GPU y E10 la CPU, así que van a la vez. E10 con 4 hilos para el k-means.
-corre e12 python -m vpr.run configs/e12_panther.yaml &
-P12=$!
-corre e10 env OMP_NUM_THREADS=4 python -m vpr.baselines configs/e10_baselines.yaml &
-P10=$!
-wait $P12 $P10
-corre e11 python -m vpr.rerank configs/e11_rerank.yaml
+corre bench python -m vpr.bench configs/e3_panther.yaml
+# E3 usa la GPU y E2 la CPU, así que van a la vez. E2 con 4 hilos para el k-means.
+corre e3 python -m vpr.run configs/e3_panther.yaml &
+P3=$!
+corre e2 env OMP_NUM_THREADS=4 python -m vpr.baselines configs/e2_baselines.yaml &
+P2=$!
+wait $P3 $P2
+corre e4 python -m vpr.rerank configs/e4_rerank.yaml
 corre tablas sh -c "python -m vpr.report results/resultados.csv --rerank results/rerank.csv > results/tablas.md"
 if [ -f "$HOME/vpr_ws/env.sh" ]; then
     # env.sh de ROS usa variables sin definir; la demo corre en su propio bash

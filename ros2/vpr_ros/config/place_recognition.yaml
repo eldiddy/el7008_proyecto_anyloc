@@ -9,7 +9,7 @@ place_recognition:
     top_n: 10                     # candidatos que pasan por la verificación geométrica
     device: cuda                  # cuda | cpu
     min_inliers: 15               # bajo esto el resultado sale con accepted=false y no se publica ~/position
-    rerank_min_inliers: 0         # candidatos con menos inliers que esto no se reordenan (0 = como E11 sin umbral)
+    rerank_min_inliers: 0         # candidatos con menos inliers que esto no se reordenan (0 = como E4 sin umbral)
     image_topic: /zed/zed_node/left/image_rect_color
     compressed: false             # true si image_topic es sensor_msgs/CompressedImage
     rate_hz: 0.0                  # 0 = solo con el servicio ~/localize

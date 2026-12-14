@@ -1,9 +1,9 @@
-# E13: ruta propia del campus (recorrido 1 = base, 4-dic tarde; recorrido 2 = consultas, 7-dic mañana).
-# AnyLoc y CLS con la misma red de E12, más capa y tamaño de vocabulario (Parte 3.2).
+# E8: ruta propia del campus (recorrido 1 = base, 4-dic tarde; recorrido 2 = consultas, 7-dic mañana).
+# AnyLoc y CLS con la misma red de E3, más capa y tamaño de vocabulario (Parte 3.2).
 # La ruta se arma con scripts/armar_ruta.py y se enlaza en data/campus.
 # Imágenes de la ZED X (1920x1200) reducidas a 600x960, el mismo tamaño del mapa del nodo.
 # Vocabulario por mapa (con la base de la ruta), igual que vpr.localizer build.
-name: e13_campus
+name: e8_campus
 datasets: [campus]
 model: dinov2_vitg14
 layers: [27, 31, 35]

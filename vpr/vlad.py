@@ -19,7 +19,7 @@ un lote completo de imágenes y sin loops. La memoria baja de P*K*D a K*D por
 imagen.
 
 También están GeM y el token CLS, que son las agregaciones sin vocabulario
-del experimento E7.
+de E1.
 """
 from __future__ import annotations
 
@@ -40,7 +40,7 @@ def vlad(x: torch.Tensor, centers: torch.Tensor, intra_norm: bool = True,
     centers:  [K, D] centros del vocabulario, norma 1.
     intra_norm: normalizar cada bloque de K por separado (como el paper).
     power_norm: si es un número a, aplica sign(v)|v|^a a cada componente antes
-                de la intra-normalización (variante opcional E8, a = 0.5 es la
+                de la intra-normalización (variante opcional E11, a = 0.5 es la
                 raíz con signo). None la desactiva, como en el paper.
     Devuelve [B, K*D] en float32, de norma 1.
     Un centro sin parches asignados deja su bloque en cero.

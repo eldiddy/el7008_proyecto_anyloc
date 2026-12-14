@@ -1,7 +1,7 @@
-# E11. Re-ranking por verificación geométrica de los 10 primeros candidatos
-# de cada método. Necesita los rankings que dejan E10 (baselines) y
-# E12 (las configuraciones de DINOv2) en results/rankings.
-name: e11_rerank
+# E4. Re-ranking por verificación geométrica de los 10 primeros candidatos
+# de cada método. Necesita los rankings que dejan E2 (baselines) y
+# E3 (las configuraciones de DINOv2) en results/rankings.
+name: e4_rerank
 datasets: [gardens, baidu]
 eval_resize: {gardens: native, baidu: 480x640}
 rankings:

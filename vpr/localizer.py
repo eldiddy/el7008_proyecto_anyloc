@@ -60,8 +60,8 @@ class MapConfig:
     layer: int = 31
     facet: str = "value"
     num_clusters: int = 32                # K de AnyLoc
-    sift_vlad_clusters: int = 64          # K de VLAD-SIFT (E10)
-    bovw_words: int = 1024                # palabras de BoVW (E10)
+    sift_vlad_clusters: int = 64          # K de VLAD-SIFT (E2)
+    bovw_words: int = 1024                # palabras de BoVW (E2)
     resize: str = "native"                # tamaño de las imágenes para describir y verificar
     vocab_resize: str = "320x320"         # tamaño para el vocabulario de AnyLoc, como el paper
     max_patches_per_image: int | None = None
@@ -286,7 +286,7 @@ class Localizer:
                 inliers[j], m = verify(fq, self.db_feats[d], self.verifier, self.params, rng, dq, self.db_desc[d])
                 matches[j] = (fq.xy[m[:, 0]], self.db_feats[d].xy[m[:, 1]])
         ms["verify"] = 1000 * (time.perf_counter() - t0)
-        # mismo orden que E11: posiciones 0..N-1 reordenadas por inliers y similitud
+        # mismo orden que E4: posiciones 0..N-1 reordenadas por inliers y similitud
         order = reorder(np.arange(len(idx))[None], sim[None], inliers[None], self.rerank_min_inliers)[0]
         ms["total"] = 1000 * (time.perf_counter() - t_all)
 

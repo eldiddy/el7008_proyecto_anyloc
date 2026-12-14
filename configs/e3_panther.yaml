@@ -1,11 +1,11 @@
-# E12. Las configuraciones de DINOv2 que compiten en el re-ranking (E11) y
-# entre las que se elige la del Panther. Son las dos candidatas de la parte 1
+# E3. Las configuraciones de DINOv2 que compiten en el re-ranking (E4) y
+# entre las que se elige la del Panther. Son las dos candidatas que dejaron los barridos E5 y E6
 # (capa 31 con K=128 y capa 35 con K=32), la del paper (capa 31 con K=32) y
 # CLS como referencia sin vocabulario. Las dos capas y los dos K salen de una
 # sola pasada, así que también queda la capa 35 con K=128.
 # Lo nuevo respecto de E1 es save_topk: guarda el top-10 de cada consulta en
-# results/rankings para que E11 lo reordene sin volver a pasar por DINOv2.
-name: e12_panther
+# results/rankings para que E4 lo reordene sin volver a pasar por DINOv2.
+name: e3_panther
 datasets: [gardens, baidu]
 model: dinov2_vitg14
 layers: [31, 35]

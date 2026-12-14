@@ -38,8 +38,8 @@ Parte 2 (baselines clásicos y re-ranking), en este orden:
 |---|---|
 | `vpr/local.py` | SIFT, RootSIFT y XFeat, con caché por dataset |
 | `vpr/bovw.py` | BoVW con tf-idf y VLAD sobre RootSIFT (reutiliza `kmeans.py` y `vlad.py`) |
-| `vpr/baselines.py` | Experimento E10, mismas columnas de CSV que `run.py` |
-| `vpr/rerank.py` | Calces, RANSAC por semejanza de la Tarea 2, matriz fundamental y reordenamiento del top-10 (E11) |
+| `vpr/baselines.py` | Experimento E2, mismas columnas de CSV que `run.py` |
+| `vpr/rerank.py` | Calces, RANSAC por semejanza de la Tarea 2, matriz fundamental y reordenamiento del top-10 (E4) |
 | `vpr/viz.py` | Figuras de candidatos antes y después, y líneas de inliers |
 | `vpr/localizer.py` | Mapa de una ruta y localización de una imagen en memoria (lo que usa el nodo de ROS 2) |
 | `vpr/demo.py` | Demo en el notebook: pide la imagen a la Jetson (o la toma de un recorrido grabado) y la muestra ubicada en el mapa |
@@ -84,18 +84,18 @@ Si falta 17 Places, los experimentos usan el vocabulario de cada mapa (solo su b
 
 | Exp. | Config | Qué cambia |
 |---|---|---|
-| E1 | `configs/e1_reproduccion.yaml` | Reproducción con el protocolo oficial (ViT-g/14, bloque 31, value, K=32). Incluye GeM y CLS, que son las filas de E7 |
-| E2 | `configs/e2_capas.yaml` | Bloque de la red (7 bloques entre 11 y 39) |
-| E3 | `configs/e3_facetas.yaml` | Faceta: query, key, value, token |
-| E4 | `configs/e4_vocabulario.yaml` | K = 8, 16, 32, 64, 128 |
-| E5 | `configs/e5_resolucion.yaml` | Resolución de evaluación (oficial, 320x320, lado menor 320 y 480) |
-| E6 | `configs/e6_modelos.yaml` | ViT-S, B, L y g |
-| E8 | `configs/e8_power_norm.yaml` | Normalización por potencia antes de la intra-normalización |
-| E9 | `configs/e9_vocab_dominio_vs_mapa.yaml` | Vocabulario por dominio contra vocabulario por mapa (requiere 17 Places) |
-| E10 | `configs/e10_baselines.yaml` | Baselines BoVW-SIFT (1024 palabras) y VLAD-SIFT (K=64), en CPU |
-| E11 | `configs/e11_rerank.yaml` | Re-ranking del top-10 con tres verificaciones (SIFT y semejanza, SIFT y fundamental, XFeat y fundamental) |
-| E12 | `configs/e12_panther.yaml` | Configuraciones de DINOv2 candidatas para el Panther (bloques 31 y 35, K=32 y 128, más CLS), guardando su top-10 |
-| E13 | `configs/e13_campus.yaml` | Ruta propia del campus: bloques 27, 31 y 35, K = 32, 64 y 128, VLAD y CLS a 600x960 (E10 y E11 se corren sobre ella con `--set datasets=[campus]`) |
+| E1 | `configs/e1_reproduccion.yaml` | Reproducción con el protocolo oficial (ViT-g/14, bloque 31, value, K=32), con GeM y CLS en la misma pasada |
+| E2 | `configs/e2_baselines.yaml` | Baselines BoVW-SIFT (1024 palabras) y VLAD-SIFT (K=64), en CPU |
+| E3 | `configs/e3_panther.yaml` | Configuraciones de DINOv2 candidatas para el Panther (bloques 31 y 35, K=32 y 128, más CLS), guardando su top-10 |
+| E4 | `configs/e4_rerank.yaml` | Re-ranking del top-10 con tres verificaciones (SIFT y semejanza, SIFT y fundamental, XFeat y fundamental) |
+| E5 | `configs/e5_capas.yaml` | Bloque de la red (7 bloques entre 11 y 39) |
+| E6 | `configs/e6_vocabulario.yaml` | K = 8, 16, 32, 64, 128 |
+| E7 | `configs/e7_facetas.yaml` | Faceta: query, key, value, token |
+| E8 | `configs/e8_campus.yaml` | Ruta propia del campus: bloques 27, 31 y 35, K = 32, 64 y 128, VLAD y CLS a 600x960 (E2 y E4 se corren sobre ella con `--set datasets=[campus]`) |
+| E9 | `configs/e9_resolucion.yaml` | Resolución de evaluación (oficial, 320x320, lado menor 320 y 480) |
+| E10 | `configs/e10_modelos.yaml` | ViT-S, B, L y g |
+| E11 | `configs/e11_power_norm.yaml` | Normalización por potencia (raíz con signo) antes de la intra-normalización |
+| | `configs/opcional_vocab_dominio.yaml` | Vocabulario por dominio contra vocabulario por mapa. No se corrió porque requiere 17 Places |
 | | `configs/prueba_cpu.yaml` | Prueba de humo en CPU con ViT-S, solo Gardens |
 
 Para correr:
@@ -103,19 +103,19 @@ Para correr:
 ```bash
 python -m vpr.bench configs/e1_reproduccion.yaml        # 1-2 min: tiempo y memoria reales en la GPU
 bash scripts/lanzar.sh configs/e1_reproduccion.yaml     # en tmux, log en logs/
-bash scripts/lanzar.sh configs/e2_capas.yaml configs/e3_facetas.yaml configs/e4_vocabulario.yaml
+bash scripts/lanzar.sh configs/e5_capas.yaml configs/e6_vocabulario.yaml configs/e7_facetas.yaml
 python -m vpr.report results/resultados.csv --rerank results/rerank.csv > results/tablas.md
 ```
 
-La parte 2 corre en este orden, porque E11 lee los rankings que dejan E10 y E12 en `results/rankings/`. `lanzar.sh` elige el módulo por el nombre de la config (`vpr.baselines` para E10, `vpr.rerank` para E11):
+La parte 2 corre en este orden, porque E4 lee los rankings que dejan E2 y E3 en `results/rankings/`. `lanzar.sh` elige el módulo por el nombre de la config (`vpr.baselines` para E2, `vpr.rerank` para E4):
 
 ```bash
-bash scripts/lanzar.sh configs/e12_panther.yaml         # GPU
-bash scripts/lanzar.sh configs/e10_baselines.yaml       # CPU, puede ir en paralelo con E12
-bash scripts/lanzar.sh configs/e11_rerank.yaml          # cuando terminen los dos; deja results/rerank.csv y results/figuras_rerank/
+bash scripts/lanzar.sh configs/e3_panther.yaml          # GPU
+bash scripts/lanzar.sh configs/e2_baselines.yaml        # CPU, puede ir en paralelo con E3
+bash scripts/lanzar.sh configs/e4_rerank.yaml           # cuando terminen los dos; deja results/rerank.csv y results/figuras_rerank/
 ```
 
-Para dejarla corriendo sin nadie al frente está `scripts/parte2.sh`. Encadena en una sesión de tmux la descarga de datos, los tests, el bench, E12 y E10 a la vez, E11, las tablas y, si ya se corrió `ros2/setup_ws.sh`, la demo de Gazebo. Al final deja `~/parte2_resultados.tar.gz` con `results/` y `logs/`. Si un paso falla, se anota y se sigue con el siguiente. Para que tmux siga vivo al cerrar la sesión gráfica hay que activar una vez `loginctl enable-linger`.
+Para dejarla corriendo sin nadie al frente está `scripts/parte2.sh`. Encadena en una sesión de tmux la descarga de datos, los tests, el bench, E3 y E2 a la vez, E4, las tablas y, si ya se corrió `ros2/setup_ws.sh`, la demo de Gazebo. Al final deja `~/parte2_resultados.tar.gz` con `results/` y `logs/`. Si un paso falla, se anota y se sigue con el siguiente. Para que tmux siga vivo al cerrar la sesión gráfica hay que activar una vez `loginctl enable-linger`.
 
 ```bash
 loginctl enable-linger                 # una vez; con eso los procesos del usuario siguen después de cerrar sesión
@@ -125,17 +125,17 @@ cat logs/parte2_estado.txt             # una línea por paso con su código de s
 
 `lanzar.sh` corre las configuraciones en serie porque ViT-g usa casi toda una GPU de 6 GB. Cualquier valor se cambia sin editar el YAML con `--set`, por ejemplo `--set batch_size=2` o `--set eval_resize.baidu=320x320`.
 
-Los centros y descriptores se guardan en `cache/` con un nombre que depende de toda la configuración que los produjo. Repetir o extender un experimento reutiliza lo que ya existe (E2 a E4 reutilizan el vocabulario y los descriptores de E1 en la fila que coincide). Borrar `cache/` obliga a recalcular todo.
+Los centros y descriptores se guardan en `cache/` con un nombre que depende de toda la configuración que los produjo. Repetir o extender un experimento reutiliza lo que ya existe (E5 a E7 reutilizan el vocabulario y los descriptores de E1 en la fila que coincide). Borrar `cache/` obliga a recalcular todo.
 
 ### En Colab
 
-`notebooks/colab_e1_e4.ipynb` corre E1 a E4 en una T4. Lee el código (`anyloc-desde-cero.tar.gz`) y los zips de datos desde `MyDrive/EL7008_AnyLoc/`, y deja vocabularios, CSV, logs y un `estado.txt` con el avance en `MyDrive/EL7008_AnyLoc/desde_cero/salida/`. Como Colab gratis tiene 12.7 GB de RAM, arma el vocabulario de a 2 facetas por pasada (`--set vocab.facets_per_pass=2`), lo que da los mismos centros que todas juntas (`tests/test_pipeline.py`). Si la sesión se corta, volver a ejecutar todo salta los experimentos terminados.
+`notebooks/colab_reproduccion_barridos.ipynb` corre E1 y E5 a E7 en una T4. Lee el código (`anyloc-desde-cero.tar.gz`) y los zips de datos desde `MyDrive/EL7008_AnyLoc/`, y deja vocabularios, CSV, logs y un `estado.txt` con el avance en `MyDrive/EL7008_AnyLoc/desde_cero/salida/`. Como Colab gratis tiene 12.7 GB de RAM, arma el vocabulario de a 2 facetas por pasada (`--set vocab.facets_per_pass=2`), lo que da los mismos centros que todas juntas (`tests/test_pipeline.py`). Si la sesión se corta, volver a ejecutar todo salta los experimentos terminados.
 
 ### Rutas propias
 
 Además de Gardens y Baidu, `load_dataset` acepta una ruta grabada con el robot o en simulación. Basta una carpeta `data/<nombre>/` con `db/`, `query/`, `db_poses.csv` y `query_poses.csv` (columnas `filename,x,y`, en metros). Una consulta tiene como positivos las imágenes de la base a menos de 5 m. Es el mismo formato que deja el grabador del paquete de ROS 2, así que cualquier config sirve con `--set datasets=[<nombre>]`.
 
-La ruta del campus se grabó dos veces con la ZED X del Panther usando `scripts/grabar_zed.py`, que corre en la Jetson dentro del contenedor `zed_dev` (solo necesita pyzed y numpy) y guarda una imagen cada 2 m con la posición de la odometría visual-inercial de la cámara. Cada recorrido tiene su propio origen, así que `scripts/armar_ruta.py` junta los dos y lleva las posiciones del segundo al marco del primero con una rotación y traslación en el plano ajustadas por ICP entre las trayectorias (solo posiciones, nunca imágenes). En la ruta grabada el 4 y el 7 de diciembre el giro fue de 5.5°. Sin corregirlo, 62 de las 241 consultas quedaban sin ninguna imagen de la base a 5 m, y después de alinear la distancia al vecino más cercano es de 0.55 m en mediana y 1.9 m como máximo. Las posiciones originales quedan en `query_poses_zed.csv` y el ajuste en `alineacion.json`. `configs/e13_campus.yaml` evalúa AnyLoc y CLS en esa ruta.
+La ruta del campus se grabó dos veces con la ZED X del Panther usando `scripts/grabar_zed.py`, que corre en la Jetson dentro del contenedor `zed_dev` (solo necesita pyzed y numpy) y guarda una imagen cada 2 m con la posición de la odometría visual-inercial de la cámara. Cada recorrido tiene su propio origen, así que `scripts/armar_ruta.py` junta los dos y lleva las posiciones del segundo al marco del primero con una rotación y traslación en el plano ajustadas por ICP entre las trayectorias (solo posiciones, nunca imágenes). En la ruta grabada el 4 y el 7 de diciembre el giro fue de 5.5°. Sin corregirlo, 62 de las 241 consultas quedaban sin ninguna imagen de la base a 5 m, y después de alinear la distancia al vecino más cercano es de 0.55 m en mediana y 1.9 m como máximo. Las posiciones originales quedan en `query_poses_zed.csv` y el ajuste en `alineacion.json`. `configs/e8_campus.yaml` evalúa AnyLoc y CLS en esa ruta.
 
 ## Re-ranking (parte 2)
 
@@ -146,7 +146,7 @@ El descriptor global ordena la base por parecido general y la verificación geom
 
 `results/rerank.csv` trae, por dataset, ranking, verificación y umbral, el Recall antes y después, la mediana de inliers del primer candidato del descriptor global y el tiempo por consulta en un núcleo.
 
-El umbral `min_inliers` (en la config de E11, `[0, 15]`) hace que un candidato con menos inliers cuente como 0, así que si ningún candidato lo alcanza queda el orden del descriptor global. Hace falta porque en Gardens, de día contra noche, SIFT casi no calza (el lugar correcto tiene ~3 inliers) y reordenar por ese ruido baja el R@1 de AnyLoc de 98 a 78. Además la matriz fundamental se ajusta con 7 u 8 calces cualesquiera, así que con pocos calces siempre da ~8 inliers. El nodo tiene el mismo umbral en `rerank_min_inliers` y `vpr.localizer eval` en `--min-inliers`.
+El umbral `min_inliers` (en la config de E4, `[0, 15]`) hace que un candidato con menos inliers cuente como 0, así que si ningún candidato lo alcanza queda el orden del descriptor global. Hace falta porque en Gardens, de día contra noche, SIFT casi no calza (el lugar correcto tiene ~3 inliers) y reordenar por ese ruido baja el R@1 de AnyLoc de 98 a 78. Además la matriz fundamental se ajusta con 7 u 8 calces cualesquiera, así que con pocos calces siempre da ~8 inliers. El nodo tiene el mismo umbral en `rerank_min_inliers` y `vpr.localizer eval` en `--min-inliers`.
 
 ## Demo en vivo
 

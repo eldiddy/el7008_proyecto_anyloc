@@ -7,7 +7,7 @@
 #   bash scripts/lanzar.sh configs/e1_reproduccion.yaml configs/e2_capas.yaml --set batch_size=2
 # Cada experimento deja su log en logs/<nombre>_<fecha>.log y una línea
 # "FIN codigo=N" al terminar (0 = sin errores). El módulo sale del nombre del
-# archivo: e10_* corre vpr.baselines, e11_* corre vpr.rerank y el resto vpr.run.
+# archivo: *_baselines.yaml corre vpr.baselines, *_rerank.yaml corre vpr.rerank y el resto vpr.run.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 VENV=${VENV:-$HOME/venvs/anyloc}
@@ -29,8 +29,8 @@ for cfg in "${CFGS[@]}"; do
   [ -f "$cfg" ] || { echo "No existe $cfg"; exit 1; }
   log="logs/$(basename "$cfg" .yaml)_$(date +%Y%m%d_%H%M).log"
   case "$(basename "$cfg")" in
-    e10_*) MOD=vpr.baselines ;;
-    e11_*) MOD=vpr.rerank ;;
+    *_baselines.yaml) MOD=vpr.baselines ;;
+    *_rerank.yaml) MOD=vpr.rerank ;;
     *) MOD=vpr.run ;;
   esac
   CMD+=" ; python -m $MOD $(printf '%q ' "$cfg" "${SETS[@]}") > $log 2>&1 ; echo \"FIN codigo=\$?\" >> $log"

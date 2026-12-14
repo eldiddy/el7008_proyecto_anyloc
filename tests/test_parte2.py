@@ -194,21 +194,21 @@ def test_reorder_con_umbral_deja_el_orden_global_si_nadie_lo_alcanza():
     assert reorder(idx, sim, inl, min_inliers=0).tolist() == [[20, 10, 30, 40], [30, 20, 10, 40]]
 
 
-def test_report_compara_e12_con_el_paper_y_arma_la_tabla_de_e11(tmp_path, capsys):
+def test_report_compara_e3_con_el_paper_y_arma_la_tabla_de_e4(tmp_path, capsys):
     from vpr import report
     res = tmp_path / "res.csv"
     res.write_text("experimento,dataset,modelo,agregacion,capa,faceta,K,R@1,R@5\n"
-                   "e12_panther,baidu,dinov2_vitg14,vlad,31,value,128,76.66,88.18\n"
-                   "e10_baselines,baidu,sift,bovw,,,1024,26.09,48.17\n")
+                   "e3_panther,baidu,dinov2_vitg14,vlad,31,value,128,76.66,88.18\n"
+                   "e2_baselines,baidu,sift,bovw,,,1024,26.09,48.17\n")
     rr = tmp_path / "rerank.csv"
     rr.write_text("experimento,dataset,ranking,verificacion,min_inliers,R@1_antes,R@1\n"
-                  "e11_rerank,gardens,vitg14_cls,xfeat-fundamental,0,72.0,94.5\n"
-                  "e11_rerank,gardens,vitg14_cls,xfeat-fundamental,15,72.0,90.0\n")
+                  "e4_rerank,gardens,vitg14_cls,xfeat-fundamental,0,72.0,94.5\n"
+                  "e4_rerank,gardens,vitg14_cls,xfeat-fundamental,15,72.0,90.0\n")
     report.main([str(res), "--rerank", str(rr)])
     out = capsys.readouterr().out
-    assert "| baidu | vlad | 31 | value | 128 | 76.66 | 75.2 |" in out          # e12 contra la Tabla III
-    assert out.count("Comparación con la Tabla III") == 1                     # e10 no se compara
-    assert "## e11_rerank" in out and "| 15 | 72.0 | 90.0 |" in out
+    assert "| baidu | vlad | 31 | value | 128 | 76.66 | 75.2 |" in out          # e3 contra la Tabla III
+    assert out.count("Comparación con la Tabla III") == 1                     # e2 no se compara
+    assert "## e4_rerank" in out and "| 15 | 72.0 | 90.0 |" in out
 
 
 def test_verify_pairs_no_depende_de_los_hilos():
@@ -222,7 +222,7 @@ def test_verify_pairs_no_depende_de_los_hilos():
 
 
 def test_baselines_y_rerank_de_punta_a_punta(tmp_path, monkeypatch):
-    """Ruta sintética -> E10 (BoVW y VLAD-SIFT) -> E11 (re-ranking SIFT) sin errores y con recall alto."""
+    """Ruta sintética -> E2 (BoVW y VLAD-SIFT) -> E4 (re-ranking SIFT) sin errores y con recall alto."""
     from vpr import baselines, rerank
     make_route(tmp_path / "data" / "ruta")
     monkeypatch.chdir(tmp_path)
