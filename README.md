@@ -131,6 +131,8 @@ Los centros y descriptores se guardan en `cache/` con un nombre que depende de t
 
 `notebooks/colab_reproduccion_barridos.ipynb` corre E1 y E5 a E7 en una T4. Lee el código (`anyloc-desde-cero.tar.gz`) y los zips de datos desde `MyDrive/EL7008_AnyLoc/`, y deja vocabularios, CSV, logs y un `estado.txt` con el avance en `MyDrive/EL7008_AnyLoc/desde_cero/salida/`. Como Colab gratis tiene 12.7 GB de RAM, arma el vocabulario de a 2 facetas por pasada (`--set vocab.facets_per_pass=2`), lo que da los mismos centros que todas juntas (`tests/test_pipeline.py`). Si la sesión se corta, volver a ejecutar todo salta los experimentos terminados.
 
+`notebooks/colab_vocab_dominio.ipynb` corre `configs/opcional_vocab_dominio.yaml` (vocabulario por dominio con 17 Places contra vocabulario por mapa) en una T4. Clona este repositorio, baja Gardens y Baidu si no están en `MyDrive/EL7008_AnyLoc/datasets/` y espera ahí `17places_only_dataset.zip`, que el grupo de AnyLoc publica en Box (enlace en el README de [AnyLoc/Revisit-Anything](https://github.com/AnyLoc/Revisit-Anything)). Los resultados quedan en `MyDrive/EL7008_AnyLoc/vocab_dominio/`.
+
 ### Rutas propias
 
 Además de Gardens y Baidu, `load_dataset` acepta una ruta grabada con el robot o en simulación. Basta una carpeta `data/<nombre>/` con `db/`, `query/`, `db_poses.csv` y `query_poses.csv` (columnas `filename,x,y`, en metros). Una consulta tiene como positivos las imágenes de la base a menos de 5 m. Es el mismo formato que deja el grabador del paquete de ROS 2, así que cualquier config sirve con `--set datasets=[<nombre>]`.
