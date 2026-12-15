@@ -74,9 +74,9 @@ python -m vpr.data data            # repite la revisión cuando se quiera
 |---|---|---|---|
 | Gardens Point Walking | evaluación (200 base día derecha, 200 consultas noche derecha) | Zenodo 4590133, `GardensPointWalking.zip`, CC BY 4.0 | 32 MB |
 | Baidu Mall | evaluación (689 base, 2292 consultas, positivos a 10 m) | Dropbox de los autores, enlace del README de AnyLoc | ~4 GB |
-| 17 Places | solo vocabulario (imágenes de referencia) | manual, ver abajo | |
+| 17 Places | solo vocabulario (406 imágenes de referencia) | Box del grupo de AnyLoc, `17places_only_dataset.zip`, ver abajo | 61 MB |
 
-17 Places no tiene enlace directo vigente. La versión publicada por los autores de AnyLoc está en su carpeta pública de SharePoint, en `Datasets-All/17places.tar.gz` ([enlace](https://iiitaphyd-my.sharepoint.com/:f:/g/personal/robotics_iiit_ac_in/EtpBLzBFfqdHljqQMnm6xdoBzW-4KFLXieXDVN4vPg84Lg?e=BP6ZW1)). Se descomprime con `tar -xzf 17places.tar.gz -C data/` para que exista `data/17places/ref/`. En la misma carpeta están `gardens.tar.gz` y `baidu_datasets.tar.gz` por si fallan los enlaces del script.
+`scripts/descargar_datos.sh` no baja 17 Places. La carpeta `Datasets-All` del SharePoint de AnyLoc está vacía, pero el grupo de AnyLoc enlaza en el README de [AnyLoc/Revisit-Anything](https://github.com/AnyLoc/Revisit-Anything) una carpeta pública de Box (`eccv-2024`) con `17places_only_dataset.zip`. `notebooks/colab_vocab_dominio.ipynb` lo baja directo desde ahí, lo descomprime y deja en `data/17places/` la carpeta que contiene `ref/`. A mano basta descomprimirlo y mover esa carpeta a `data/17places/`.
 
 Si falta 17 Places, los experimentos usan el vocabulario de cada mapa (solo su base) en vez del vocabulario interior común, avisan en el log y lo anotan en la columna `vocabulario` del CSV.
 
@@ -85,6 +85,7 @@ Si falta 17 Places, los experimentos usan el vocabulario de cada mapa (solo su b
 | Exp. | Config | Qué cambia |
 |---|---|---|
 | E1 | `configs/e1_reproduccion.yaml` | Reproducción con el protocolo oficial (ViT-g/14, bloque 31, value, K=32), con GeM y CLS en la misma pasada |
+| E1 | `configs/e1_vocab_dominio.yaml` | VLAD de E1 con vocabulario por dominio (Baidu, Gardens y 17 Places) y por mapa, en Colab con `notebooks/colab_vocab_dominio.ipynb` |
 | E2 | `configs/e2_baselines.yaml` | Baselines BoVW-SIFT (1024 palabras) y VLAD-SIFT (K=64), en CPU |
 | E3 | `configs/e3_panther.yaml` | Configuraciones de DINOv2 candidatas para el Panther (bloques 31 y 35, K=32 y 128, más CLS), guardando su top-10 |
 | E4 | `configs/e4_rerank.yaml` | Re-ranking del top-10 con tres verificaciones (SIFT y semejanza, SIFT y fundamental, XFeat y fundamental) |
@@ -95,7 +96,6 @@ Si falta 17 Places, los experimentos usan el vocabulario de cada mapa (solo su b
 | E9 | `configs/e9_resolucion.yaml` | Resolución de evaluación (oficial, 320x320, lado menor 320 y 480) |
 | E10 | `configs/e10_modelos.yaml` | ViT-S, B, L y g |
 | E11 | `configs/e11_power_norm.yaml` | Normalización por potencia (raíz con signo) antes de la intra-normalización |
-| | `configs/opcional_vocab_dominio.yaml` | Vocabulario por dominio contra vocabulario por mapa. No se corrió porque requiere 17 Places |
 | | `configs/prueba_cpu.yaml` | Prueba de humo en CPU con ViT-S, solo Gardens |
 
 Para correr:
@@ -131,7 +131,7 @@ Los centros y descriptores se guardan en `cache/` con un nombre que depende de t
 
 `notebooks/colab_reproduccion_barridos.ipynb` corre E1 y E5 a E7 en una T4. Lee el código (`anyloc-desde-cero.tar.gz`) y los zips de datos desde `MyDrive/EL7008_AnyLoc/`, y deja vocabularios, CSV, logs y un `estado.txt` con el avance en `MyDrive/EL7008_AnyLoc/desde_cero/salida/`. Como Colab gratis tiene 12.7 GB de RAM, arma el vocabulario de a 2 facetas por pasada (`--set vocab.facets_per_pass=2`), lo que da los mismos centros que todas juntas (`tests/test_pipeline.py`). Si la sesión se corta, volver a ejecutar todo salta los experimentos terminados.
 
-`notebooks/colab_vocab_dominio.ipynb` corre `configs/opcional_vocab_dominio.yaml` (vocabulario por dominio con 17 Places contra vocabulario por mapa) en una T4. Clona este repositorio y baja los datos solo: Gardens de Zenodo, Baidu del Dropbox de sus autores y `17places_only_dataset.zip` (61 MB) de la carpeta pública de Box que el grupo de AnyLoc enlaza en el README de [AnyLoc/Revisit-Anything](https://github.com/AnyLoc/Revisit-Anything). Con `MONTAR_DRIVE = True` toma los zips de `MyDrive/EL7008_AnyLoc/datasets/` y guarda los resultados en `MyDrive/EL7008_AnyLoc/vocab_dominio/`.
+`notebooks/colab_vocab_dominio.ipynb` corre `configs/e1_vocab_dominio.yaml` (VLAD de E1 con vocabulario por dominio, que incluye 17 Places, y con vocabulario por mapa) en una T4. Clona este repositorio y baja los datos solo: Gardens de Zenodo, Baidu del Dropbox de sus autores y `17places_only_dataset.zip` (61 MB) de la carpeta pública de Box que el grupo de AnyLoc enlaza en el README de [AnyLoc/Revisit-Anything](https://github.com/AnyLoc/Revisit-Anything). Con `MONTAR_DRIVE = True` toma los zips de `MyDrive/EL7008_AnyLoc/datasets/` y guarda los resultados en `MyDrive/EL7008_AnyLoc/vocab_dominio/`.
 
 ### Rutas propias
 

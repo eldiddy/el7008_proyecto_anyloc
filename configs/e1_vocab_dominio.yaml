@@ -1,0 +1,17 @@
+# E1 con los dos vocabularios: por dominio (bases de Baidu, Gardens y las
+# 406 imágenes de referencia de 17 Places, como el código oficial) y por
+# mapa (solo la base del dataset evaluado). Corrió en Colab con
+# notebooks/colab_vocab_dominio.ipynb. fallback: error para que la variante
+# "domain" no se convierta en silencio en "map" si falta 17 Places.
+name: e1_vocab_dominio
+datasets: [gardens, baidu]
+model: dinov2_vitg14
+layers: [31]
+facets: [value]
+num_clusters: [32]
+aggregations: [vlad]
+eval_resize: {gardens: native, baidu: 480x640}
+vocab: {datasets: [baidu, gardens, 17places], resize: 320x320, fallback: error}
+batch_size: 4
+sweep:
+  vocab.mode: [domain, map]

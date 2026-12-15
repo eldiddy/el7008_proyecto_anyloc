@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Descarga Gardens Point Walking y Baidu Mall a data/ y los descomprime.
-# 17 Places no tiene un enlace directo vigente: ver la sección "Datos" del README.
+# 17 Places (solo para el vocabulario por dominio) se baja aparte: ver la sección "Datos" del README.
 #
 # Uso (desde la raíz del repo):  bash scripts/descargar_datos.sh
 # Se puede cortar y volver a lanzar: retoma la descarga y salta lo que ya está.
