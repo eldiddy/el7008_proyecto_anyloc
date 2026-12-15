@@ -1,7 +1,7 @@
 # E1 con los dos vocabularios: por dominio (bases de Baidu, Gardens y las
 # 406 imágenes de referencia de 17 Places, como el código oficial) y por
 # mapa (solo la base del dataset evaluado). Necesita data/17places/ (ver
-# README); en Colab se corre con notebooks/colab_vocab_dominio.ipynb.
+# README).
 # fallback: error para que la variante "domain" no se convierta en
 # silencio en "map" si falta 17 Places.
 name: e1_vocab_dominio

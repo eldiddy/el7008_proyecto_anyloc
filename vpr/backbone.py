@@ -150,7 +150,7 @@ def build_extractor(model_name: str, keys: list[FacetKey], need_cls: bool, devic
                     fp16: bool, local_repo: str | None = None, pretrained: bool = True) -> FacetExtractor:
     """Carga el modelo, recorta los bloques que no se usan y lo mueve al dispositivo.
 
-    En la GPU se usa float16 (la RTX 2060 y la T4 no soportan bfloat16). En CPU
+    En la GPU se usa float16 (la RTX 2060 no soporta bfloat16). En CPU
     se queda en float32, porque float16 en CPU es lento e impreciso.
     """
     model = load_dinov2(model_name, local_repo=local_repo, pretrained=pretrained)

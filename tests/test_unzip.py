@@ -40,7 +40,7 @@ def _truncated_zip(path):
 def test_zipfile_falla_y_el_extractor_no(tmp_path):
     z = tmp_path / "trunc.zip"
     files = _truncated_zip(z)
-    with pytest.raises(zipfile.BadZipFile):          # el error visto en Colab
+    with pytest.raises(zipfile.BadZipFile):          # el error visto con el zip real
         zipfile.ZipFile(z).extractall(tmp_path / "plain")
     n, fixed = extract(str(z), str(tmp_path / "out"), wrap=M, verbose=False)
     assert n == 3 and fixed >= 1

@@ -44,7 +44,7 @@ from .vlad import gem, vlad
 # esta fracción de la memoria libre; si no, el k-means los lee por bloques
 # desde la RAM. La fracción deja espacio para la copia normalizada de X y un
 # bloque en float32. Con la 2060 (6 GB, ~3.5 GB libres con ViT-g cargado) eso
-# da ~0.9 GB; con una T4 (15 GB) cabe el vocabulario por dominio completo.
+# da ~0.9 GB; con una GPU de 15 GB cabe el vocabulario por dominio completo.
 KMEANS_GPU_FRACTION = 0.25
 
 
@@ -156,7 +156,7 @@ def build_vocabularies(ext, cfg, device, fkeys, plans) -> dict:
             continue
         need = sorted({fk for fk, _, _ in todo}, key=lambda k: (k.layer, k.facet))
         # Los parches de cada faceta pesan N_imgs x P x D en float16 (~1-2 GB con
-        # ViT-g). Con poca RAM (Colab gratis tiene 12.7 GB) se extraen de a
+        # ViT-g). Con poca RAM (unos 12 GB) se extraen de a
         # `facets_per_pass` facetas por pasada: más pasadas por las imágenes,
         # mismos centros.
         step = cfg.vocab.facets_per_pass or len(need)

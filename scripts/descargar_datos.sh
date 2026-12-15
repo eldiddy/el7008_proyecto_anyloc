@@ -18,7 +18,7 @@ descargar() {   # descargar URL ARCHIVO
   echo ">> Descargando $2"
   if [ -t 2 ]; then
     wget -q --show-progress -c -O "$2.part" "$1"
-  else   # sin terminal (Colab, logs): una línea de avance cada 32 MB
+  else   # sin terminal (notebooks, logs): una línea de avance cada 32 MB
     wget -q --show-progress --progress=dot:giga -c -O "$2.part" "$1"
   fi
   mv "$2.part" "$2"
