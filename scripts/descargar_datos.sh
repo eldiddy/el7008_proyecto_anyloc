@@ -16,7 +16,11 @@ BAIDU_URL="https://www.dropbox.com/s/4mksiwkxb7t4a8a/IDL_dataset_cvpr17_3852.zip
 descargar() {   # descargar URL ARCHIVO
   if [ -s "$2" ]; then echo ">> Ya estaba $2"; return; fi
   echo ">> Descargando $2"
-  wget -q --show-progress -c -O "$2.part" "$1"
+  if [ -t 2 ]; then
+    wget -q --show-progress -c -O "$2.part" "$1"
+  else   # sin terminal (Colab, logs): una línea de avance cada 32 MB
+    wget -q --show-progress --progress=dot:giga -c -O "$2.part" "$1"
+  fi
   mv "$2.part" "$2"
 }
 
