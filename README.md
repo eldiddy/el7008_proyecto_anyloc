@@ -76,7 +76,7 @@ python -m vpr.data data            # repite la revisión cuando se quiera
 | Baidu Mall | evaluación (689 base, 2292 consultas, positivos a 10 m) | Dropbox de los autores, enlace del README de AnyLoc | ~4 GB |
 | 17 Places | solo vocabulario (406 imágenes de referencia) | Box del grupo de AnyLoc, `17places_only_dataset.zip`, ver abajo | 61 MB |
 
-`scripts/descargar_datos.sh` no baja 17 Places. La carpeta `Datasets-All` del SharePoint de AnyLoc está vacía, pero el grupo de AnyLoc enlaza en el README de [AnyLoc/Revisit-Anything](https://github.com/AnyLoc/Revisit-Anything) una carpeta pública de Box (`eccv-2024`) con `17places_only_dataset.zip`. `notebooks/colab_vocab_dominio.ipynb` lo baja directo desde ahí, lo descomprime y deja en `data/17places/` la carpeta que contiene `ref/`. A mano basta descomprimirlo y mover esa carpeta a `data/17places/`.
+`scripts/descargar_datos.sh` no baja 17 Places. La carpeta `Datasets-All` del SharePoint de AnyLoc está vacía, pero el grupo de AnyLoc enlaza en el README de [AnyLoc/Revisit-Anything](https://github.com/AnyLoc/Revisit-Anything) una carpeta pública de Box (`eccv-2024`) con `17places_only_dataset.zip`. A mano basta bajarlo con `wget` desde ese Box, descomprimirlo y mover a `data/17places/` la carpeta que contiene `ref/`. `notebooks/colab_vocab_dominio.ipynb` hace lo mismo de forma automática.
 
 Si falta 17 Places, los experimentos usan el vocabulario de cada mapa (solo su base) en vez del vocabulario interior común, avisan en el log y lo anotan en la columna `vocabulario` del CSV.
 
@@ -85,7 +85,7 @@ Si falta 17 Places, los experimentos usan el vocabulario de cada mapa (solo su b
 | Exp. | Config | Qué cambia |
 |---|---|---|
 | E1 | `configs/e1_reproduccion.yaml` | Reproducción con el protocolo oficial (ViT-g/14, bloque 31, value, K=32), con GeM y CLS en la misma pasada |
-| E1 | `configs/e1_vocab_dominio.yaml` | VLAD de E1 con vocabulario por dominio (Baidu, Gardens y 17 Places) y por mapa, en Colab con `notebooks/colab_vocab_dominio.ipynb` |
+| E1 | `configs/e1_vocab_dominio.yaml` | VLAD de E1 con vocabulario por dominio (Baidu, Gardens y 17 Places) y por mapa. Necesita `data/17places/` |
 | E2 | `configs/e2_baselines.yaml` | Baselines BoVW-SIFT (1024 palabras) y VLAD-SIFT (K=64), en CPU |
 | E3 | `configs/e3_panther.yaml` | Configuraciones de DINOv2 candidatas para el Panther (bloques 31 y 35, K=32 y 128, más CLS), guardando su top-10 |
 | E4 | `configs/e4_rerank.yaml` | Re-ranking del top-10 con tres verificaciones (SIFT y semejanza, SIFT y fundamental, XFeat y fundamental) |
@@ -105,6 +105,13 @@ python -m vpr.bench configs/e1_reproduccion.yaml        # 1-2 min: tiempo y memo
 bash scripts/lanzar.sh configs/e1_reproduccion.yaml     # en tmux, log en logs/
 bash scripts/lanzar.sh configs/e5_capas.yaml configs/e6_vocabulario.yaml configs/e7_facetas.yaml
 python -m vpr.report results/resultados.csv --rerank results/rerank.csv > results/tablas.md
+```
+
+En el informe, E1 y E5 a E7 usan el vocabulario por mapa. Con `data/17places/` presente esas configs arman el vocabulario por dominio, así que para repetirlas se agrega `--set vocab.mode=map` (`e1_vocab_dominio.yaml` no cambia con ese valor, porque su barrido prueba los dos vocabularios). Todos los resultados del informe se corrieron en un mismo PC con una RTX 2060 de 6 GB:
+
+```bash
+bash scripts/lanzar.sh configs/e1_reproduccion.yaml configs/e5_capas.yaml configs/e6_vocabulario.yaml \
+    configs/e7_facetas.yaml configs/e1_vocab_dominio.yaml --set vocab.mode=map
 ```
 
 La parte 2 corre en este orden, porque E4 lee los rankings que dejan E2 y E3 en `results/rankings/`. `lanzar.sh` elige el módulo por el nombre de la config (`vpr.baselines` para E2, `vpr.rerank` para E4):
@@ -129,9 +136,9 @@ Los centros y descriptores se guardan en `cache/` con un nombre que depende de t
 
 ### En Colab
 
-`notebooks/colab_reproduccion_barridos.ipynb` corre E1 y E5 a E7 en una T4. Lee el código (`anyloc-desde-cero.tar.gz`) y los zips de datos desde `MyDrive/EL7008_AnyLoc/`, y deja vocabularios, CSV, logs y un `estado.txt` con el avance en `MyDrive/EL7008_AnyLoc/desde_cero/salida/`. Como Colab gratis tiene 12.7 GB de RAM, arma el vocabulario de a 2 facetas por pasada (`--set vocab.facets_per_pass=2`), lo que da los mismos centros que todas juntas (`tests/test_pipeline.py`). Si la sesión se corta, volver a ejecutar todo salta los experimentos terminados.
+Los notebooks sirven para correr sin una GPU propia. `notebooks/colab_reproduccion_barridos.ipynb` corre E1 y E5 a E7 en la GPU de Colab. Lee el código (`anyloc-desde-cero.tar.gz`) y los zips de datos desde `MyDrive/EL7008_AnyLoc/`, y deja vocabularios, CSV, logs y un `estado.txt` con el avance en `MyDrive/EL7008_AnyLoc/desde_cero/salida/`. Como Colab gratis tiene 12.7 GB de RAM, arma el vocabulario de a 2 facetas por pasada (`--set vocab.facets_per_pass=2`), lo que da los mismos centros que todas juntas (`tests/test_pipeline.py`). Si la sesión se corta, volver a ejecutar todo salta los experimentos terminados.
 
-`notebooks/colab_vocab_dominio.ipynb` corre `configs/e1_vocab_dominio.yaml` (VLAD de E1 con vocabulario por dominio, que incluye 17 Places, y con vocabulario por mapa) en una T4. Clona este repositorio y baja los datos solo: Gardens de Zenodo, Baidu del Dropbox de sus autores y `17places_only_dataset.zip` (61 MB) de la carpeta pública de Box que el grupo de AnyLoc enlaza en el README de [AnyLoc/Revisit-Anything](https://github.com/AnyLoc/Revisit-Anything). Con `MONTAR_DRIVE = True` toma los zips de `MyDrive/EL7008_AnyLoc/datasets/` y guarda los resultados en `MyDrive/EL7008_AnyLoc/vocab_dominio/`.
+`notebooks/colab_vocab_dominio.ipynb` corre `configs/e1_vocab_dominio.yaml` (VLAD de E1 con vocabulario por dominio, que incluye 17 Places, y con vocabulario por mapa) en la GPU de Colab. Clona este repositorio y baja los datos solo: Gardens de Zenodo, Baidu del Dropbox de sus autores y `17places_only_dataset.zip` (61 MB) de la carpeta pública de Box que el grupo de AnyLoc enlaza en el README de [AnyLoc/Revisit-Anything](https://github.com/AnyLoc/Revisit-Anything). Con `MONTAR_DRIVE = True` toma los zips de `MyDrive/EL7008_AnyLoc/datasets/` y guarda los resultados en `MyDrive/EL7008_AnyLoc/vocab_dominio/`.
 
 ### Rutas propias
 
