@@ -368,7 +368,8 @@ aside{display:flex;flex-direction:column;gap:12px;min-height:0}
 #v-resultado{display:none;flex-direction:column;gap:12px;height:100%}body[data-modo=resultado] #v-resultado{display:flex}
 .arriba{flex:1;min-height:220px;display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:14px}
 .arriba .card{display:flex;flex-direction:column;min-height:0}
-#par{flex:0 1 auto;min-height:0;width:100%;height:auto;object-fit:contain;object-position:left top;display:block}
+.parbox{flex:1;min-height:0;display:flex;flex-direction:column}
+#par{width:auto;height:auto;max-width:100%;max-height:calc(100% - 30px);min-height:0;display:block;align-self:flex-start}
 .caps{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:6px;font-size:14px}
 .datos{display:flex;flex-wrap:wrap;gap:6px 18px;align-items:center;margin-top:8px;font-size:14px}
 #mapa{flex:1;min-height:0;width:100%;display:block}#leyenda{font-size:12.5px;margin:4px 0 0}
@@ -379,7 +380,7 @@ aside{display:flex;flex-direction:column;gap:12px;min-height:0}
 .th.final img{outline:3px solid var(--accent);outline-offset:2px}
 .th figcaption{font-size:13px;margin-top:4px}.th figcaption b{font-size:15px;margin-right:6px}
 #nota{grid-column:2/-1;font-size:13px;margin:-2px 0 0}
-@media (max-width:900px){#v-camara,.arriba{grid-template-columns:minmax(0,1fr)}header{flex-wrap:wrap}#pill{margin-left:0}.cam{min-height:200px}#v-resultado{height:auto}#par{flex:none;height:auto}#mapa{flex:none}
+@media (max-width:900px){#v-camara,.arriba{grid-template-columns:minmax(0,1fr)}header{flex-wrap:wrap}#pill{margin-left:0}.cam{min-height:200px}#v-resultado{height:auto}.parbox{flex:none}#par{max-height:none}#mapa{flex:none}
 .filas{grid-template-columns:repeat(3,minmax(0,1fr))}.filas .rot{grid-column:1/-1}#nota{grid-column:1/-1}}
 </style></head><body data-modo="monitor">
 <header><div><h1>Reconocimiento visual de lugares</h1><div class="sub" id="sub"></div></div>
@@ -400,8 +401,8 @@ aside{display:flex;flex-direction:column;gap:12px;min-height:0}
 </section>
 <section id="v-resultado">
   <div class="arriba">
-    <div class="card"><img id="par" alt="consulta y lugar elegido">
-      <div class="caps" id="caps"><div id="cap-q"></div><div id="cap-b"></div></div>
+    <div class="card"><div class="parbox"><img id="par" alt="consulta y lugar elegido">
+      <div class="caps" id="caps"><div id="cap-q"></div><div id="cap-b"></div></div></div>
       <div class="datos" id="datos"></div></div>
     <div class="card"><h3>Recorrido 1, el mapa</h3><svg id="mapa" viewBox="0 0 600 460"></svg><p class="muted" id="leyenda"></p></div>
   </div>
@@ -540,10 +541,8 @@ function mostrar(r) {
   requestAnimationFrame(ajustarRotulos);
 }
 
-// los rótulos de la consulta y del lugar elegido van bajo cada mitad de la imagen, que se achica para caber
-function ajustarRotulos() { const im = $("par"); if (!im.naturalWidth) return;
-  const w = Math.min(im.clientWidth, im.clientHeight * im.naturalWidth / im.naturalHeight);
-  $("caps").style.width = w + "px"; }
+// los rótulos de la consulta y del lugar elegido van bajo cada mitad de la imagen, que se achica para caber en la pantalla
+function ajustarRotulos() { const im = $("par"); if (im.naturalWidth) $("caps").style.width = im.clientWidth + "px"; }
 $("par").onload = ajustarRotulos; window.addEventListener("resize", ajustarRotulos);
 
 // ---- estado del servidor
