@@ -1,6 +1,12 @@
-# Demo de AnyLoc con el Zenbook: comandos
+# Demo de AnyLoc en el Panther: comandos
 
-La Jetson solo entrega la imagen de la cámara (`grabar_zed.py --servir`, dentro de zed_dev). El Zenbook pide la imagen, la ubica con AnyLoc en la CPU y muestra en el navegador la consulta, los candidatos con sus inliers, las líneas de la verificación geométrica y el recorrido 1 con el lugar elegido. Durante la demo ninguno de los dos necesita internet, solo la red del Panther.
+La Jetson solo entrega la imagen de la cámara (`grabar_zed.py --servir`, dentro de zed_dev). Otro computador conectado a la red del Panther (el Zenbook en esta guía) pide la imagen, la ubica con AnyLoc y muestra todo en el navegador. Durante la demo ninguno de los dos necesita internet, solo la red del Panther.
+
+La página tiene tres estados que se repiten:
+
+1. **Cámara en vivo**, al centro, con el botón *Capturar consulta* al lado (también la barra espaciadora).
+2. **Procesando**, con la consulta congelada y el tiempo que lleva.
+3. **Resultado**: la consulta junto al lugar elegido (el botón *Mostrar calces* dibuja las líneas de los inliers), el recorrido 1 con ese lugar marcado y dos filas de candidatos, una en el orden de AnyLoc y otra después del re-ranking con XFeat. El candidato elegido va con marco azul en las dos filas, así se ve desde qué puesto subió. Si tiene menos de 15 inliers la página avisa que la verificación no confirma el lugar. *Volver a monitorear* (o la barra espaciadora) regresa a la cámara en vivo.
 
 Los datos de la red del laboratorio van como marcadores: `<IP_PC_AMTC>`, `<USUARIO_PC>` y `<HOST_PC>` para el PC del AMTC, `<IP_JETSON>`, `<USUARIO_JETSON>` y `<HOST_JETSON>` para la Jetson del Panther, y `<HUELLA_SSH_JETSON>` para la huella de su clave SSH. Hay que reemplazarlos por los valores reales antes de copiar los comandos.
 
@@ -83,9 +89,9 @@ python -m vpr.demo --map ~/mapas/campus_360x576.pt --route ~/rutas/ruta_campus -
 ```
 La primera vez baja los pesos de DINOv2 ViT-g (varios GB, quedan en `~/.cache/torch/hub/checkpoints`). Después imprime `listo: una consulta tarda X s en cpu` y abre http://localhost:8800.
 
-Cada captura toma una imagen al azar del recorrido 2, como si Pato hubiera dejado el robot en ese punto. La cruz azul del mapa es donde estaba de verdad y la página dice a cuántos metros quedó el lugar elegido (correcto si es menos de 5 m, el mismo criterio del Recall@1). El sistema nunca vio esas imágenes, porque el mapa solo tiene las del recorrido 1.
+La "cámara en vivo" muestra la imagen del recorrido 2 que tomará la próxima captura, como si Pato hubiera dejado el robot en ese punto. En el resultado, la cruz azul del mapa es donde estaba de verdad, los marcos verdes y rojos dicen qué candidatos quedan a menos de 5 m y la página dice a cuántos metros quedó el lugar elegido (correcto si es menos de 5 m, el mismo criterio del Recall@1). El sistema nunca vio esas imágenes, porque el mapa solo tiene las del recorrido 1.
 
-Se captura con el botón, con la barra espaciadora o con Enter en la terminal. Ctrl+C termina e imprime cuántas acertó. Todo queda en `~/anyloc-desde-cero/demo_capturas/<fecha>/` (la imagen, la figura de candidatos y `capturas.csv`).
+Se captura con el botón, con la barra espaciadora o con Enter en la terminal. Ctrl+C termina e imprime cuántas acertó. Todo queda en `~/anyloc-desde-cero/demo_capturas/<fecha>/` (la consulta, la figura de candidatos, la de calces y `capturas.csv`).
 
 Probar también con `--map ~/mapas/campus_600x960.pt` y comparar el tiempo.
 
@@ -111,7 +117,7 @@ docker cp ~/grabar_zed.py zed_dev:/tmp/grabar_zed.py
 docker exec zed_dev grep -m1 VERSION /tmp/grabar_zed.py
 docker exec -it zed_dev bash
 ```
-La versión debe ser `grabar_zed 7-dic-2026`.
+La versión debe ser `grabar_zed 16-dic-2026`.
 
 **zed_dev**, con el robot en el punto de partida y la misma orientación de siempre:
 ```
@@ -159,7 +165,7 @@ docker ps --format '{{.Names}} {{.Status}}'
 docker exec zed_dev grep -m1 VERSION /tmp/grabar_zed.py
 docker exec -it zed_dev bash
 ```
-Si la versión no es `grabar_zed 7-dic-2026` o el archivo no existe, copiarlo como en el paso 4.
+Si la versión no es `grabar_zed 16-dic-2026` o el archivo no existe, copiarlo como en el paso 4. Con la versión anterior la demo funciona igual, pero la vista en vivo va más lenta.
 
 **zed_dev** (revisar que no haya una grabación corriendo y lanzar la captura):
 ```
@@ -169,7 +175,7 @@ nohup python3 /tmp/grabar_zed.py --out /tmp/demo --servir 8765 > /tmp/demo.log 2
 ```
 tail -n 3 /tmp/demo.log
 ```
-Debe decir `grabar_zed 7-dic-2026: demo, capturas en ...`. En el navegador del Zenbook, http://<IP_JETSON>:8765 muestra la cámara con `DEMO: LISTA PARA CAPTURAR`.
+Debe decir `grabar_zed 16-dic-2026: demo, capturas en ...`. Si además aparece `AVISO: la vista en vivo sigue en PNG`, la demo funciona igual, solo que la vista en vivo pesa más. En el navegador del Zenbook, http://<IP_JETSON>:8765 muestra la cámara con `DEMO: LISTA PARA CAPTURAR`.
 
 **Zenbook**, en otra terminal, uno o dos minutos antes (cargar DINOv2 toma un rato):
 ```
@@ -177,10 +183,12 @@ conda activate el7008-anyloc
 cd ~/anyloc-desde-cero
 python -m vpr.demo --map ~/mapas/campus_360x576.pt --route ~/rutas/ruta_campus --jetson http://<IP_JETSON>:8765
 ```
-Pato deja el robot donde quiera, se mira la cámara en vivo en la página y se captura. Al terminar, Ctrl+C en el Zenbook y en **zed_dev**:
+Pato deja el robot donde quiera dentro del recorrido 1, se mira la cámara en vivo en la página y se captura. Con F11 el navegador queda en pantalla completa y el resultado cabe sin desplazarse. Al terminar, Ctrl+C en el Zenbook y en **zed_dev**:
 ```
 touch /tmp/demo/PARAR
 ```
+
+**Si el cálculo corre en otro computador de la red del robot**, el mismo comando lleva `--host 0.0.0.0 --sin-navegador`, y la página se abre desde el Zenbook en `http://<IP_DE_ESE_COMPUTADOR>:8800`. La vista en vivo la carga el navegador directo desde la Jetson, así que el Zenbook también tiene que estar en la red del Panther.
 
 El robot se mueve con su control de siempre. Nada de esto publica en ROS ni toca `/panther/cmd_vel`.
 
@@ -197,6 +205,7 @@ El robot se mueve con su control de siempre. Nada de esto publica en ROS ni toca
 | `no encuentro las imágenes del mapa` | Falta `--route` o la carpeta no tiene `db/` | `--route ~/rutas/ruta_campus` |
 | `Address already in use` en el Zenbook | Ya hay una demo abierta | Cerrar la otra con Ctrl+C o agregar `--port 8801` |
 | La página no se abre sola | | Abrir http://localhost:8800 a mano |
+| La página dice `Sin imagen de la cámara` | El navegador no llega a http://<IP_JETSON>:8765 | Lo mismo que la primera fila; la página reintenta sola cada segundo |
 | Se queda bajando algo sin internet | No se hizo el primer ensayo con internet | Hacer el paso 3 en casa antes de salir |
 | `AVISO: la carpeta no trae alineacion.json` | Se pasó la carpeta del recorrido sin armar | Usar la salida de `armar_ruta.py` (`~/rutas/campus3`) |
 | `docker ps` dice `Up` pocos segundos | zed_dev se reinició y borró /tmp | Volver a copiar `grabar_zed.py` (paso 4) |

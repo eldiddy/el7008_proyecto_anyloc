@@ -28,9 +28,11 @@ Panther) con la imagen de la cámara cada medio segundo y ese mismo estado.
 
 Para la demo, --servir PUERTO no graba nada: deja la cámara abierta y entrega
 la imagen izquierda en resolución completa a quien pida /captura.png (el
-notebook con `python -m vpr.demo --jetson http://<ip>:PUERTO`). La misma
-página de la vista en vivo queda en ese puerto. Como no usa la posición, abre
-la cámara sin profundidad ni seguimiento, lo más liviano para la Jetson.
+computador que corre `python -m vpr.demo --jetson http://<ip>:PUERTO`). En
+/vista queda la imagen en vivo a la mitad de la resolución, renovada unas
+cinco veces por segundo y en JPEG si el SDK lo permite, para que la página de
+la demo se vea fluida por WiFi. Como no usa la posición, abre la cámara sin
+profundidad ni seguimiento, lo más liviano para la Jetson.
 
 Uso (dentro del contenedor):
     python3 grabar_zed.py --probar --out /tmp/prueba_zed
@@ -46,6 +48,7 @@ from __future__ import annotations
 import argparse
 import csv
 import math
+import os
 import signal
 import struct
 import time
@@ -58,9 +61,10 @@ from pathlib import Path
 
 import numpy as np
 
-VERSION = "grabar_zed 7-dic-2026"
+VERSION = "grabar_zed 16-dic-2026"
 NO_FRAMES_S = 2.0       # segundos sin cuadros antes de avisar
 CAPTURE_TIMEOUT_S = 10  # espera máxima de un pedido de /captura.png
+SERVE_VIEW_S = 0.2      # cada cuánto se renueva la vista en vivo en el modo --servir
 AREA_TIMEOUT_S = 300    # espera máxima a que el SDK termine de escribir el mapa de áreas
 DEPTH_MODES = ("NEURAL_LIGHT", "NEURAL", "PERFORMANCE")   # el seguimiento necesita profundidad; el primero que exista
 
@@ -150,7 +154,7 @@ class LiveView:
 
     def __init__(self, port: int, capture: bool = False):
         self.lock = threading.Lock()
-        self.png = b""
+        self.png, self.kind = b"", "image/png"
         self.status = {"titular": "abriendo la cámara", "color": "orange", "detalle": ""}
         self.capture = capture
         self.capture_lock = threading.Lock()      # una captura a la vez
@@ -162,14 +166,14 @@ class LiveView:
         class Handler(BaseHTTPRequestHandler):
             def do_GET(self):
                 with view.lock:
-                    png, st = view.png, dict(view.status)
+                    png, kind_view, st = view.png, view.kind, dict(view.status)
                 if self.path.startswith("/captura.png") and view.capture:
                     body, kind = view.request_capture(), "image/png"
                     if body is None:
                         self.send_error(503, "la cámara no entregó un cuadro a tiempo")
                         return
-                elif self.path.startswith("/vista.png"):
-                    body, kind = png, "image/png"
+                elif self.path.startswith("/vista"):          # /vista y /vista.png, el mismo cuadro
+                    body, kind = png, kind_view
                 elif self.path.startswith("/estado"):
                     body, kind = json.dumps(st).encode(), "application/json"
                 else:
@@ -214,12 +218,63 @@ class LiveView:
         png = png_bytes(np.ascontiguousarray(rgb[::4, ::4]), level=1) if rgb is not None else None
         with self.lock:
             if png is not None:
-                self.png = png
+                self.png, self.kind = png, "image/png"
+            self.status.update(status)
+
+    def set_view(self, body: bytes, kind: str, **status):
+        """Cuadro ya codificado (JPEG o PNG) para /vista, más el estado."""
+        with self.lock:
+            self.png, self.kind = body, kind
             self.status.update(status)
 
     def close(self):
         self.server.shutdown()
         self.server.server_close()
+
+
+class ViewFrames:
+    """Cuadros de /vista en el modo --servir.
+
+    Le pide al SDK la imagen izquierda ya achicada a la mitad y la escribe como
+    JPEG con Mat.write en memoria compartida, unas diez veces más liviana que
+    el PNG. Si algo de eso falla, avisa una vez y sigue como --vista: la imagen
+    completa con un píxel de cada cuatro, en PNG.
+    """
+
+    def __init__(self, sl, cam):
+        self.sl, self.mat, self.res = sl, sl.Mat(), None
+        shm = Path("/dev/shm")
+        self.tmp = (shm if shm.is_dir() else Path("/tmp")) / f"vista_{os.getpid()}.jpg"
+        try:
+            r = cam.get_camera_information().camera_configuration.resolution
+            self.res = sl.Resolution(r.width // 2, r.height // 2)
+        except Exception as e:
+            self._fallback(f"no se pudo leer la resolución ({e})")
+
+    def _fallback(self, why: str):
+        print(f"AVISO: la vista en vivo sigue en PNG ({why})", flush=True)
+        self.res = None
+
+    def frame(self, cam, image) -> tuple[bytes, str]:
+        sl = self.sl
+        if self.res is not None:
+            try:
+                err = cam.retrieve_image(self.mat, sl.VIEW.LEFT, sl.MEM.CPU, self.res)
+                if err == sl.ERROR_CODE.SUCCESS:
+                    err = self.mat.write(str(self.tmp))
+                if err == sl.ERROR_CODE.SUCCESS:
+                    return self.tmp.read_bytes(), "image/jpeg"
+                self._fallback(f"el SDK respondió {err}")
+            except Exception as e:
+                self._fallback(str(e))
+        cam.retrieve_image(image, sl.VIEW.LEFT)
+        rgb = bgra_to_rgb(image.get_data())
+        return png_bytes(np.ascontiguousarray(rgb[::4, ::4]), level=1), "image/png"
+
+    def close(self):
+        self.mat.free(self.sl.MEM.CPU)
+        if self.tmp.exists():
+            self.tmp.unlink()
 
 
 def bgra_to_rgb(bgra: np.ndarray) -> np.ndarray:
@@ -423,6 +478,7 @@ def serve(sl, args) -> int:
     signal.signal(signal.SIGINT, lambda *_: stop.update(now=True))
     signal.signal(signal.SIGTERM, lambda *_: stop.update(now=True))
     image, runtime = sl.Mat(), sl.RuntimeParameters()
+    frames = ViewFrames(sl, cam)
     n_caps, n_window, warned = 0, 0, False
     t_log = t_view = t_ok = time.time()
     fps = 0.0
@@ -453,15 +509,14 @@ def serve(sl, args) -> int:
             if now - t_log >= 5:
                 fps = n_window / (now - t_log)
                 t_log, n_window = now, 0
-            if now - t_view >= 0.5:
-                if rgb is None:
-                    cam.retrieve_image(image, sl.VIEW.LEFT)
-                    rgb = bgra_to_rgb(image.get_data())
-                view.update(rgb, titular="DEMO: LISTA PARA CAPTURAR", color="lime",
-                            detalle=f"{n_caps} capturas entregadas, {fps:.1f} cuadros/s")
+            if now - t_view >= SERVE_VIEW_S:
+                body, kind = frames.frame(cam, image)
+                view.set_view(body, kind, titular="DEMO: LISTA PARA CAPTURAR", color="lime",
+                              detalle=f"{n_caps} capturas entregadas, {fps:.1f} cuadros/s")
                 t_view = now
     finally:
         view.close()
+        frames.close()
         if stop_file.exists():
             stop_file.unlink()
         close_camera(sl, cam, image, tracking=False)
