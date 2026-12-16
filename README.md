@@ -1,6 +1,6 @@
 # AnyLoc desde cero
 
-Reimplementación de AnyLoc-VLAD-DINOv2 (Keetha et al., *AnyLoc: Towards Universal Visual Place Recognition*, RA-L 2024) para el proyecto R3 de EL7008. Incluye baselines clásicos, un re-ranking por verificación geométrica y nodos de ROS 2 para la ZED X del Husarion Panther. La tabla de procedencia dice qué código es nuevo, cuál es modificado y cuál se usa del original.
+Reimplementación de AnyLoc-VLAD-DINOv2 (Keetha et al., *AnyLoc: Towards Universal Visual Place Recognition*, RA-L 2024) para el proyecto R3 de EL7008. Incluye baselines clásicos, un re-ranking por verificación geométrica y nodos de ROS 2 para una cámara ZED X montada sobre un Husarion Panther.
 
 ## Estructura
 
