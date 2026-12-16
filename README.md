@@ -1,6 +1,6 @@
 # AnyLoc desde cero
 
-Reimplementación de AnyLoc-VLAD-DINOv2 (Keetha et al., *AnyLoc: Towards Universal Visual Place Recognition*, RA-L 2024) para el proyecto R3 de EL7008. Incluye baselines clásicos, un re-ranking por verificación geométrica y nodos de ROS 2 para la ZED X del Husarion Panther. La tabla del final dice qué código es nuevo, cuál es modificado y cuál se usa del original.
+Reimplementación de AnyLoc-VLAD-DINOv2 (Keetha et al., *AnyLoc: Towards Universal Visual Place Recognition*, RA-L 2024) para el proyecto R3 de EL7008. Incluye baselines clásicos, un re-ranking por verificación geométrica y nodos de ROS 2 para la ZED X del Husarion Panther. La tabla de procedencia dice qué código es nuevo, cuál es modificado y cuál se usa del original.
 
 ## Estructura
 
@@ -13,6 +13,17 @@ Reimplementación de AnyLoc-VLAD-DINOv2 (Keetha et al., *AnyLoc: Towards Univers
 | `docs/demo.md` | Comandos de la demo en vivo |
 
 Cada archivo empieza con un docstring que explica qué hace y por qué.
+
+## Procedencia
+
+| Parte | Tipo | Origen |
+|---|---|---|
+| `vpr/`, `scripts/` y `configs/` | Nuevo | Escrito para este proyecto, salvo las dos funciones de `vpr/rerank.py` de la fila siguiente |
+| `ransac_similarity` y `match_ratio` en `vpr/rerank.py` | Modificado | Tarea 2 de EL7008 (genTransform, computeConsensus, filterMatches), vectorizado con el mismo resultado |
+| Protocolo de evaluación en `vpr/data.py` (splits, radio de 10 m, tamaños) | Nuevo, con los valores del original | Código y paper de AnyLoc |
+| `ros2/vpr_ros/` | Nuevo | Escrito para este proyecto |
+| DINOv2, código y pesos | Original, sin cambios | Meta, vía `torch.hub` en el commit `7764ea0f` (Apache 2.0) |
+| XFeat, código y pesos | Original, sin cambios | Potje et al. (verlab), clon en el commit `e92685f5` (Apache 2.0) |
 
 ## Instalación
 
@@ -73,14 +84,3 @@ La ruta propia se arma con `scripts/armar_ruta.py` a partir de los dos recorrido
 ## ROS 2 y demo
 
 `ros2/README.md` explica cómo compilar `vpr_ros`, armar el mapa de una ruta y lanzar el nodo, que solo lee la imagen de la ZED y publica en `/place_recognition/*`. `docs/demo.md` tiene los comandos de la demo en vivo, con la captura en la Jetson del Panther y el cálculo en un computador de la red.
-
-## Procedencia
-
-| Parte | Tipo | Origen |
-|---|---|---|
-| `vpr/`, `scripts/` y `configs/`, salvo lo de abajo | Nuevo | Escrito para este proyecto |
-| `ransac_similarity` y `match_ratio` en `vpr/rerank.py` | Modificado | Tarea 2 de EL7008 (genTransform, computeConsensus, filterMatches), vectorizado con el mismo resultado |
-| Protocolo de evaluación en `vpr/data.py` (splits, radio de 10 m, tamaños) | Nuevo, con los valores del original | Código y paper de AnyLoc |
-| `ros2/vpr_ros/` | Nuevo | Escrito para este proyecto |
-| DINOv2, código y pesos | Original, sin cambios | Meta, vía `torch.hub` en el commit `7764ea0f` (Apache 2.0) |
-| XFeat, código y pesos | Original, sin cambios | Potje et al. (verlab), clon en el commit `e92685f5` (Apache 2.0) |
