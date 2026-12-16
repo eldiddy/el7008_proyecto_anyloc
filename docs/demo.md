@@ -15,7 +15,7 @@ Cada bloque dice dónde va:
 
 ## 1. Mapas en el PC del AMTC (una sola vez)
 
-El mapa son las imágenes del recorrido 1 ya procesadas: el descriptor de cada una, el vocabulario de AnyLoc y los puntos para la verificación. Se arma con GPU y el Zenbook solo lo carga. Se arman dos, a 360x576 y a 600x960, porque en la CPU el tamaño de la imagen define cuánto tarda cada consulta (en una CPU de 4 núcleos, unos 6 s contra 22 s).
+El mapa son las imágenes del recorrido 1 ya procesadas: el descriptor de cada una, el vocabulario de AnyLoc y los puntos para la verificación. Se arma con GPU y el Zenbook solo lo carga. Se arman dos, a 360x576 y a 600x960, porque en la CPU el tamaño de la imagen define cuánto tarda cada consulta.
 
 **PC del AMTC**, primero revisar que la GPU no esté ocupada con la tesis:
 ```
@@ -36,17 +36,13 @@ python -m vpr.localizer build --route ~/rutas/campus --out ~/mapas/campus_600x96
 python -m vpr.localizer eval --map ~/mapas/campus_600x960.pt --route ~/rutas/campus
 ls -lh ~/mapas
 ```
-Cada `eval` imprime una línea con R@1, R@5, R@10 y los milisegundos por consulta (AnyLoc capa 31, K 32, con XFeat). Pégale esas dos líneas a Claude. Sirven para decidir qué mapa usar y para el informe.
+Cada `eval` imprime una línea con R@1, R@5, R@10 y los milisegundos por consulta (AnyLoc capa 31, K 32, con XFeat), que sirven para elegir el mapa.
 
 ## 2. Preparar el Zenbook (en casa, con internet)
 
-**Código.** Bajar `anyloc.bundle` del hilo a `~/Downloads` y:
+**Código.**
 ```
-git clone ~/Downloads/anyloc.bundle ~/anyloc-desde-cero
-```
-Si `~/anyloc-desde-cero` ya existe, en vez de eso:
-```
-cd ~/anyloc-desde-cero && git pull ~/Downloads/anyloc.bundle main
+git clone https://github.com/eldiddy/el7008_proyecto_anyloc ~/anyloc-desde-cero
 ```
 
 **Entorno.** torch para CPU pesa mucho menos que el de CUDA:
@@ -55,7 +51,7 @@ conda create -n el7008-anyloc python=3.12 -y
 conda activate el7008-anyloc
 pip install torch --index-url https://download.pytorch.org/whl/cpu
 cd ~/anyloc-desde-cero
-VENV=$CONDA_PREFIX DEV=0 WITH_ANYLOC=0 bash scripts/setup_env.sh
+VENV=$CONDA_PREFIX bash scripts/setup_env.sh
 ```
 El script clona DINOv2 y XFeat en `third_party/`. Al final avisa que torch no ve la GPU, lo que en el Zenbook es lo esperado.
 
@@ -70,7 +66,7 @@ scp <USUARIO_PC>@<IP_PC_AMTC>:~/mapas/campus_360x576.pt ~/mapas/
 scp <USUARIO_PC>@<IP_PC_AMTC>:~/mapas/campus_600x960.pt ~/mapas/
 ```
 
-**Recorrido 2 armado**, para ensayar hoy mismo (el recorrido 1 y el 2 ya están en `~/rutas`):
+**Recorrido 2 armado**, para ensayar (el recorrido 1 y el 2 ya están en `~/rutas`):
 ```
 cd ~/anyloc-desde-cero
 python scripts/armar_ruta.py --db ~/rutas/ruta_campus --query ~/rutas/ruta_campus_query --out ~/rutas/campus
@@ -97,9 +93,9 @@ Probar también con `--map ~/mapas/campus_600x960.pt` y comparar el tiempo.
 
 ## 4. Grabar el recorrido 3
 
-Es igual al recorrido 2 (ver `recorrido2_comandos.md`), con otra carpeta y el script nuevo. Si lo grabas a la hora en que será la presentación, el ensayo se parece más a la demo real.
+Se graba igual que los recorridos 1 y 2, en otra carpeta. Si lo grabas a la hora en que será la presentación, el ensayo se parece más a la demo real.
 
-**Zenbook**, conectado a la red del Panther, copiar el script nuevo a la Jetson:
+**Zenbook**, conectado a la red del Panther, copiar el script a la Jetson:
 ```
 scp ~/anyloc-desde-cero/scripts/grabar_zed.py <USUARIO_JETSON>@<IP_JETSON>:~/grabar_zed.py
 ```

@@ -10,8 +10,8 @@ procesa la imagen nueva:
               geométrica ─► mejor candidato y su posición
 
 Este módulo no depende de ROS. El nodo de ros2/vpr_ros solo convierte
-mensajes y llama a Localizer.localize, así que todo se prueba en CPU sin ROS
-(tests/test_localizer.py). Los descriptores del mapa salen de las mismas
+mensajes y llama a Localizer.localize, así que también funciona en CPU y
+sin ROS. Los descriptores del mapa salen de las mismas
 funciones que los experimentos (run.build_vocabularies, run.describe,
 bovw.py, rerank.verify), así que el nodo reproduce los números offline.
 

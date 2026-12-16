@@ -1,30 +1,27 @@
 #!/usr/bin/env bash
-# Arma el workspace de ROS 2 para el nodo de reconocimiento de lugares (y la
-# simulación). No usa sudo ni toca el Python del sistema.
+# Arma el workspace de ROS 2 con el paquete vpr_ros. No usa sudo ni toca el
+# Python del sistema.
 #
-# Dos formas de tener ROS 2 Jazzy y Gazebo Harmonic:
+# Dos formas de tener ROS 2 Jazzy:
 #   (por defecto)  apt, con ROS 2 ya instalado en /opt/ros/jazzy. Si falta un paquete de apt,
 #                  el script imprime la línea para instalarlo y se detiene.
 #   CONDA=1        RoboStack en $WS/.conda, sin sudo ni /opt/ros (~8 GB). Si no hay micromamba,
 #                  lo baja a ~/.local/bin (es un solo binario).
 #
 # Uso, desde la raíz del repo:
-#   bash ros2/setup_ws.sh                 # PC del AMTC con /opt/ros/jazzy: vpr_ros + simulación
-#   CONDA=1 bash ros2/setup_ws.sh         # PC del AMTC sin ROS instalado
-#   SIM=0 bash ros2/setup_ws.sh           # Jetson: solo vpr_ros
+#   bash ros2/setup_ws.sh                 # con ROS 2 Jazzy en /opt/ros/jazzy
+#   CONDA=1 bash ros2/setup_ws.sh         # sin ROS instalado
 # Variables:
 #   WS=~/vpr_ws          dónde queda el workspace (src/ con enlaces al repo, build/, install/)
 #   VENV=$WS/.venv       (apt) entorno de Python con torch; ve los paquetes de ROS (--system-site-packages)
 #   TORCH_INDEX=...      índice de pip para torch, p. ej. https://download.pytorch.org/whl/cu126
 #                        (vacío = el torch de PyPI; ver ros2/README.md para la Jetson)
-#   WITH_LIO_SAM=1       (apt) además clona y compila LIO-SAM con el parche para Jazzy (solo mina)
 #
 # Al final deja $WS/env.sh: `source ~/vpr_ws/env.sh` en cada terminal.
 set -euo pipefail
 REPO=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 WS=${WS:-$HOME/vpr_ws}
 VENV=${VENV:-$WS/.venv}
-SIM=${SIM:-1}
 CONDA=${CONDA:-0}
 ROS=/opt/ros/jazzy
 
@@ -44,29 +41,19 @@ if [ "$CONDA" = "1" ]; then
     export MAMBA_ROOT_PREFIX=${MAMBA_ROOT_PREFIX:-$HOME/.mamba}     # caché de paquetes de micromamba
     # setuptools < 80: desde la 80 no existe `setup.py develop` y colcon --symlink-install falla.
     # El OpenCV de conda-forge trae SIFT y USAC_MAGSAC; numpy lo elige el solver junto con ROS.
-    # libabseil fijo: el ros_gz_bridge de RoboStack (build 25) enlaza la 20260526 pero no la declara, y
-    # sin fijarla el solver instala una más nueva y parameter_bridge no parte (falta libabsl_hash.so.2605).
-    pkgs="python=3.12 pip setuptools<80 colcon-common-extensions numpy scipy pillow pyyaml tqdm opencv libabseil=20260526
+    pkgs="python=3.12 pip setuptools<80 colcon-common-extensions numpy scipy pillow pyyaml tqdm opencv
 ros-jazzy-ros-base ros-jazzy-std-srvs ros-jazzy-rqt-image-view"
-    [ "$SIM" = "1" ] && pkgs="$pkgs ros-jazzy-ros-gz ros-jazzy-rosbag2-storage-mcap ros-jazzy-sensor-msgs-py
-ros-jazzy-teleop-twist-keyboard"
     if [ -d "$ENV/conda-meta" ]; then action=install; else action=create; fi    # se puede volver a correr
-    echo "== ROS 2 Jazzy y Gazebo Harmonic desde RoboStack en $ENV (unos GB la primera vez)"
+    echo "== ROS 2 Jazzy desde RoboStack en $ENV (unos GB la primera vez)"
     # shellcheck disable=SC2086
     "$MAMBA" $action -y -p "$ENV" --override-channels -c conda-forge -c robostack-jazzy $pkgs
     PY=$ENV/bin/python
-    if [ "$SIM" = "1" ] && ldd "$ENV/lib/ros_gz_bridge/parameter_bridge" | grep -q "not found"; then
-        echo "parameter_bridge no encuentra estas bibliotecas (revisar la versión fijada de libabseil):"
-        ldd "$ENV/lib/ros_gz_bridge/parameter_bridge" | grep "not found"
-        exit 1
-    fi
     if ! "$PY" -c "import torch" 2> /dev/null; then
         echo "== instalando torch con pip dentro del entorno (unos GB la primera vez)"
         if [ -n "${TORCH_INDEX:-}" ]; then "$PY" -m pip install torch --index-url "$TORCH_INDEX"
         else "$PY" -m pip install torch; fi
     fi
-    if [ "$SIM" = "1" ]; then "$PY" -m pip install --quiet kiss-icp || echo "kiss-icp no se instaló (solo hace falta en la mina)"; fi
-    # Lo que va al principio de env.sh: activar el entorno, que trae ROS 2 y Gazebo.
+    # Lo que va al principio de env.sh: activar el entorno, que trae ROS 2.
     ACTIVATE="export MAMBA_ROOT_PREFIX=$MAMBA_ROOT_PREFIX
 eval \"\$($MAMBA shell hook -s bash)\"
 micromamba activate $ENV"
@@ -76,11 +63,6 @@ else
     [ -f "$ROS/setup.bash" ] || { echo "No está ROS 2 Jazzy en $ROS. Usar CONDA=1 o ver ros2/README.md."; exit 1; }
     need="python3-venv python3-colcon-common-extensions ros-jazzy-rclpy ros-jazzy-std-srvs ros-jazzy-sensor-msgs \
 ros-jazzy-nav-msgs ros-jazzy-geometry-msgs ros-jazzy-rqt-image-view"
-    [ "$SIM" = "1" ] && need="$need ros-jazzy-ros-gz ros-jazzy-rosbag2-storage-mcap ros-jazzy-sensor-msgs-py \
-ros-jazzy-teleop-twist-keyboard python3-scipy"
-    [ "${WITH_LIO_SAM:-0}" = "1" ] && need="$need ros-jazzy-gtsam ros-jazzy-pcl-ros ros-jazzy-pcl-conversions \
-ros-jazzy-pcl-msgs ros-jazzy-cv-bridge ros-jazzy-tf2-eigen ros-jazzy-tf2-sensor-msgs ros-jazzy-tf2-geometry-msgs \
-ros-jazzy-rosidl-default-generators ros-jazzy-visualization-msgs libpcl-dev libopencv-dev"
     missing=""
     for p in $need; do dpkg -s "$p" > /dev/null 2>&1 || missing="$missing $p"; done
     if [ -n "$missing" ]; then
@@ -105,7 +87,6 @@ ros-jazzy-rosidl-default-generators ros-jazzy-visualization-msgs libpcl-dev libo
         fi
     fi
     "$VENV/bin/pip" install --quiet "numpy<2" "opencv-python-headless>=4.8,<4.12" "pillow>=10" "pyyaml>=6" "tqdm>=4.60"
-    if [ "$SIM" = "1" ]; then "$VENV/bin/pip" install --quiet kiss-icp || echo "kiss-icp no se instaló (solo hace falta en la mina)"; fi
     PY=$VENV/bin/python
     ACTIVATE="source $ROS/setup.bash"
     # Los nodos corren con el Python del sistema; se les agrega torch y compañía del entorno.
@@ -128,12 +109,6 @@ fi
 # ---------------------------------------------------------------- workspace
 mkdir -p "$WS/src"
 ln -sfn "$REPO/ros2/vpr_ros" "$WS/src/vpr_ros"
-if [ "$SIM" = "1" ]; then ln -sfn "$REPO/ros2/anyloc_sim" "$WS/src/anyloc_sim"; else rm -f "$WS/src/anyloc_sim"; fi
-if [ "${WITH_LIO_SAM:-0}" = "1" ] && [ "$CONDA" = "0" ] && [ ! -d "$WS/src/LIO-SAM" ]; then
-    git clone -b ros2 https://github.com/TixiaoShan/LIO-SAM.git "$WS/src/LIO-SAM"
-    git -C "$WS/src/LIO-SAM" checkout 08af3f32f01725372d4269838dc44c19c6d9e76b
-    git -C "$WS/src/LIO-SAM" apply "$REPO/ros2/third_party/lio_sam_jazzy.patch"
-fi
 echo "== colcon build"
 (
     set +u                                  # los scripts de activación de ROS usan variables sin definir
