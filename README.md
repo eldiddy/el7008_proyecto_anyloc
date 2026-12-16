@@ -12,13 +12,11 @@ Reimplementación de AnyLoc-VLAD-DINOv2 (Keetha et al., *AnyLoc: Towards Univers
 | `ros2/vpr_ros/` | Paquete de ROS 2 con el grabador de rutas y el nodo de reconocimiento de lugares (ver `ros2/README.md`) |
 | `docs/demo.md` | Comandos de la demo en vivo |
 
-Cada archivo empieza con un docstring que explica qué hace y por qué.
-
 ## Procedencia
 
 | Parte | Tipo | Origen |
 |---|---|---|
-| `vpr/`, `scripts/` y `configs/` | Nuevo | Escrito para este proyecto, salvo las dos funciones de `vpr/rerank.py` de la fila siguiente |
+| `vpr/`, `scripts/` y `configs/` | Nuevo | Escrito para este proyecto, excepto `vpr/rerank.py`|
 | `ransac_similarity` y `match_ratio` en `vpr/rerank.py` | Modificado | Tarea 2 de EL7008 (genTransform, computeConsensus, filterMatches), vectorizado con el mismo resultado |
 | Protocolo de evaluación en `vpr/data.py` (splits, radio de 10 m, tamaños) | Nuevo, con los valores del original | Código y paper de AnyLoc |
 | `ros2/vpr_ros/` | Nuevo | Escrito para este proyecto |
@@ -34,8 +32,6 @@ bash scripts/setup_env.sh          # venv en ~/venvs/anyloc, dependencias, DINOv
 source ~/venvs/anyloc/bin/activate
 ```
 
-Los pesos de DINOv2 se descargan la primera vez que se usa cada modelo (el archivo de ViT-g/14 pesa ~4.2 GiB).
-
 ## Datos
 
 ```bash
@@ -46,9 +42,9 @@ bash scripts/descargar_datos.sh    # Gardens y Baidu en data/, con una revisión
 
 | Dataset | Carpeta | Uso | Fuente |
 |---|---|---|---|
-| Gardens Point Walking | `data/gardens/` | 200 imágenes de día como base y 200 de noche como consultas | [Zenodo 4590133](https://zenodo.org/records/4590133), `GardensPointWalking.zip` (32 MB, CC BY 4.0) |
-| Baidu Mall | `data/baidu/` | 689 imágenes de base y 2292 consultas, positivos a 10 m | Dropbox de los autores enlazado en el README de AnyLoc, `IDL_dataset_cvpr17_3852.zip` (~4 GB) |
-| 17 Places | `data/17places/` | Solo el vocabulario por dominio (406 imágenes de referencia) | Carpeta pública de Box enlazada en el README de [AnyLoc/Revisit-Anything](https://github.com/AnyLoc/Revisit-Anything), `17places_only_dataset.zip` (61 MB) |
+| Gardens Point Walking | `data/gardens/` | 200 imágenes de día como base y 200 de noche como consultas | [Zenodo 4590133](https://zenodo.org/records/4590133), `GardensPointWalking.zip`|
+| Baidu Mall | `data/baidu/` | 689 imágenes de base y 2292 consultas, positivos a 10 m | Dropbox de los autores enlazado en el README de AnyLoc, `IDL_dataset_cvpr17_3852.zip`|
+| 17 Places | `data/17places/` | Solo el vocabulario por dominio (406 imágenes de referencia) | Carpeta pública de Box enlazada en el README de [AnyLoc/Revisit-Anything](https://github.com/AnyLoc/Revisit-Anything), `17places_only_dataset.zip`|
 
 ## Reproducir el informe
 
